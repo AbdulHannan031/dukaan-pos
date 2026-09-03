@@ -1,0 +1,37 @@
+appId: pk.dukaan.service
+productName: Dukaan Service Console
+copyright: Copyright © 2026
+directories:
+  output: release-service
+  buildResources: build
+files:
+  - out-service/**/*
+  - package.json
+asar: true
+extraMetadata:
+  main: out-service/main/index.js
+  name: dukaan-service-console
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.developer-tools
+  icon: build/icon-service.png
+  identity: null
+  artifactName: ${productName}-${version}-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon-service.png
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Dukaan Service Console
+  # Installing over an older copy replaces the program only; it never touches a
+  # shop's database, which lives under %APPDATA%.
+  deleteAppDataOnUninstall: false
