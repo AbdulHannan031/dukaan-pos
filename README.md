@@ -13,6 +13,12 @@ expenses. It runs fully offline on Windows and macOS. No internet, no GST, no mo
 [![Licence](https://img.shields.io/badge/licence-MIT-6366f1)](LICENSE)
 [![Offline](https://img.shields.io/badge/works-100%25%20offline-0f172a)](#why-it-runs-offline)
 
+### Watch the 52 second demo
+
+<video src="https://github.com/AbdulHannan031/dukaan-pos/raw/main/docs/dukaan-pos-demo.mp4" width="880" controls muted playsinline></video>
+
+<sub>Player not loading? <a href="https://github.com/AbdulHannan031/dukaan-pos/raw/main/docs/dukaan-pos-demo.mp4">Download the demo video</a> (6 MB)</sub>
+
 <img src="docs/screenshots/02-dashboard.png" alt="Dukaan POS dashboard" width="900">
 
 </div>
