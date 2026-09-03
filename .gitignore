@@ -24,3 +24,6 @@ scripts/shots/
 *.log
 .DS_Store
 Thumbs.db
+
+# marketing assets
+marketing/
