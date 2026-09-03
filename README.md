@@ -17,9 +17,11 @@ expenses. It runs fully offline on Windows and macOS. No internet, no GST, no mo
 
 <video src="https://github.com/AbdulHannan031/dukaan-pos/raw/main/docs/dukaan-pos-demo.mp4" width="880" controls muted playsinline></video>
 
-<sub>Player not loading? <a href="https://github.com/AbdulHannan031/dukaan-pos/raw/main/docs/dukaan-pos-demo.mp4">Download the demo video</a> (6 MB)</sub>
+<a href="https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-demo.mp4">
+  <img src="docs/screenshots/02-dashboard.png" alt="Watch the Dukaan POS demo" width="900">
+</a>
 
-<img src="docs/screenshots/02-dashboard.png" alt="Dukaan POS dashboard" width="900">
+<sub>Player not loading? <a href="https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-demo.mp4">Click the screenshot above</a> to play the 52 second walkthrough.</sub>
 
 </div>
 
