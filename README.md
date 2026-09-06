@@ -9,7 +9,7 @@ by IMEI, udhaar and monthly instalments, EasyPaisa and JazzCash cash-out, staff 
 expenses. It runs fully offline on Windows and macOS. No internet, no GST, no monthly fee.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2563eb)](#download)
-[![Release](https://img.shields.io/badge/release-v0.3.0-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.3.6-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-6366f1)](LICENSE)
 [![Offline](https://img.shields.io/badge/works-100%25%20offline-0f172a)](#why-it-runs-offline)
 
@@ -44,11 +44,11 @@ and works without an internet connection because bazaar internet cannot be relie
 
 | Platform | File | |
 |---|---|---|
-| **Windows 10 / 11** | [Dukaan-POS-Setup-0.3.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.3.0.exe) | Installer, recommended |
-| **Windows (portable)** | [Dukaan-POS-Portable-0.3.0.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.3.0.zip) | Unzip and run, no install |
-| **macOS (Apple Silicon)** | [Dukaan-POS-0.3.0-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.0-arm64.dmg) | M1, M2, M3, M4 |
-| **macOS (Intel)** | [Dukaan-POS-0.3.0-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.0-x64.dmg) | |
-| **Service Console** | [Dukaan-Service-Console-Setup-0.3.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.3.0.exe) | Support tool, [see below](#service-console) |
+| **Windows 10 / 11** | [Dukaan-POS-Setup-0.3.6.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.3.6.exe) | Installer, recommended |
+| **Windows (portable)** | [Dukaan-POS-Portable-0.3.6.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.3.6.zip) | Unzip and run, no install |
+| **macOS (Apple Silicon)** | [Dukaan-POS-0.3.6-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.6-arm64.dmg) | M1, M2, M3, M4 |
+| **macOS (Intel)** | [Dukaan-POS-0.3.6-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.6-x64.dmg) | |
+| **Service Console** | [Dukaan-Service-Console-Setup-0.3.6.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.3.6.exe) | Support tool, [see below](#service-console) |
 
 All releases: **[github.com/AbdulHannan031/dukaan-pos/releases](https://github.com/AbdulHannan031/dukaan-pos/releases)**
 
@@ -219,7 +219,7 @@ Receipts, instalment slips, payment slips and barcode labels print through the o
 system's printer spooler, so any printer the computer can see will work, thermal or otherwise.
 It was built and tested against a Speed-X SP-650UL 3 inch thermal printer over USB.
 
-Three things that matter on a real counter:
+Four things that matter on a real counter:
 
 * **Preview before every print.** What is on screen is what comes out of the printer. The preview
   and the print job share one stylesheet instead of two that drift apart.
@@ -227,6 +227,33 @@ Three things that matter on a real counter:
   page is cut to fit. An eight line receipt does not eject a foot of paper.
 * **No printer does not mean no response.** If nothing is connected the app says so in about a
   second instead of freezing on a spinner.
+* **Awkward printers have a way out.** Thermal drivers disagree about custom paper sizes, and some
+  answer a perfectly good receipt with a blank strip. Each printer gets its own setting, and a
+  **Try Every Setting** button prints one test slip per setting so you can keep whichever works.
+
+### When the driver will not cooperate
+
+Some thermal printers accept a print job and feed a few blank millimetres, whatever page size they
+are offered. For those there is a fourth setting, **Direct to printer**, which leaves the driver
+out of it: the receipt is rasterised at the print head's own 576 dot width and sent to the printer
+in ESC/POS, its native language. On Windows the bytes go through the spooler's RAW mode, so no
+extra driver is installed. It cannot clip an edge, wastes no paper, and cuts by itself.
+
+Developed against a Black Copper BC-87AC, which does exactly this and prints perfectly once spoken
+to directly.
+
+### Calibrating the printable area
+
+A thermal head cannot reach the full width of the roll, and the strip it can reach is not in the
+same place on every model, which is why centring the slip fixes one printer and clips another.
+Rather than guess, **Test Print** puts a ruler on the paper. Whatever numbers survive are the
+printer's real printable strip; enter the first one and the width under Settings → Receipt. This
+does not apply on the direct route, where the head starts at its own first printable dot.
+
+### What prints on the slip
+
+Settings → Receipt controls the shop name, address and phone number, and the return and exchange
+note is two lines of editable text rather than something baked into the app.
 
 <img src="docs/screenshots/12-receipt-preview.png" alt="Receipt preview" width="820">
 
@@ -315,6 +342,17 @@ npm run e2e:permissions # 14 role and permission checks
 npm run e2e:license     # licensing and activation
 npm run e2e:trial       # activating during the trial period
 npm run e2e:service     # service console
+
+node scripts/verify-page-mode.mjs        # how a page is described to each printer
+node scripts/verify-receipt-settings.mjs # what prints on the slip, and where
+node scripts/verify-test-print.mjs       # the printer diagnostics
+```
+
+With a USB thermal printer plugged in, these print for real:
+
+```bash
+node scripts/verify-escpos.mjs       # a sale receipt over ESC/POS
+node scripts/verify-escpos-slip.mjs  # an instalment slip, which runs past one screen
 ```
 
 ---
@@ -401,7 +439,7 @@ Four decisions worth knowing before reading the code:
 | **UI and UX design** | Screen flow design for low literacy users, a design token system, large touch targets, colour coded states, no truncated dialogs |
 | **Database design** | SQLite schema design, versioned migrations, re-entrant transactions, moving average inventory costing, double entry style account movements |
 | **Business logic** | Retail and instalment finance, receivables and repayment schedules, payroll with salary advances, commission slabs, profit and loss reporting |
-| **Hardware integration** | Thermal receipt printing, print preview fidelity, paper length calculation, Code128 barcode generation, keyboard wedge scanners |
+| **Hardware integration** | Thermal receipt printing over both the OS spooler and raw ESC/POS, bitmap rasterising for a 203 dpi print head, print preview fidelity, paper length calculation, printable area calibration, Code128 barcode generation, keyboard wedge scanners |
 | **Security and licensing** | Ed25519 offline licence signing and verification, scrypt PIN hashing, role based permissions enforced server side |
 | **Build and release** | electron-builder packaging, NSIS installer scripting, upgrade safe installs, cross platform builds for Windows and macOS |
 | **Testing** | Playwright end to end automation against the real application, permission bypass testing, upgrade and data retention verification |

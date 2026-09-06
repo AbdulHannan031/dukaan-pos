@@ -13,6 +13,10 @@ import returns from './008_returns.sql?raw'
 import sellHandsets from './009_sell_handsets.sql?raw'
 import creditNote from './010_credit_note.sql?raw'
 import cashierInventory from './011_cashier_inventory.sql?raw'
+import receiptSettings from './012_receipt_settings.sql?raw'
+import pageMode from './013_page_mode.sql?raw'
+import printWindow from './014_print_window.sql?raw'
+import pageModePerPrinter from './015_page_mode_per_printer.sql?raw'
 
 export interface Migration {
   version: number
@@ -32,5 +36,9 @@ export const migrations: Migration[] = [
   { version: 8, name: '008_returns', sql: returns },
   { version: 9, name: '009_sell_handsets', sql: sellHandsets },
   { version: 10, name: '010_credit_note', sql: creditNote },
-  { version: 11, name: '011_cashier_inventory', sql: cashierInventory }
+  { version: 11, name: '011_cashier_inventory', sql: cashierInventory },
+  { version: 12, name: '012_receipt_settings', sql: receiptSettings },
+  { version: 13, name: '013_page_mode', sql: pageMode },
+  { version: 14, name: '014_print_window', sql: printWindow },
+  { version: 15, name: '015_page_mode_per_printer', sql: pageModePerPrinter }
 ]

@@ -162,8 +162,7 @@ export function SalesHistory({ user }: { user: SessionUser }): JSX.Element {
           <Receipt data={receipt} shop={shop} />
           <PrintPreview
             title={`Bill #${receipt.no}`}
-            widthMm={80}
-            onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+            onPrint={() => printElement('.print-area', { target: 'receipt' })}
             onClose={() => setReceipt(null)}
           >
             <Receipt data={receipt} shop={shop} inline />

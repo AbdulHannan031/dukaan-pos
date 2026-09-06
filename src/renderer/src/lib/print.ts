@@ -1,4 +1,5 @@
 import { api } from './api'
+import { receiptOptions } from './receipt'
 
 /**
  * The stylesheet that travels with a printed page. The app's own CSS lives in
@@ -15,8 +16,14 @@ export const PRINT_CSS = `
 /* --- 80 mm thermal receipt -------------------------------------------------
      Dashed rules rather than solid fills: a thermal head burns solid black
      slowly, smears on cheap paper and wears out faster. */
+  /* Width and side margins are set inline from the shop's settings, so they
+     survive into the print window. These are the fallback: centre the slip on
+     the roll rather than starting at x = 0, where a thermal head cannot reach
+     and the left of every line is lost. */
   .receipt {
     width: 72mm;
+    margin-left: auto;
+    margin-right: auto;
     padding: 2mm 0 6mm;
     color: #000;
     background: #fff;
@@ -124,15 +131,18 @@ function serialize(root: HTMLElement): string {
 
 export interface PrintTarget {
   target: 'receipt' | 'label'
-  widthMm: number
+  /** Omit for a receipt: the shop's configured roll width is used. */
+  widthMm?: number
   heightMm?: number
   copies?: number
+  /** Forces a page mode for one job, so a diagnostic can try each in turn. */
+  pageMode?: 'measured' | 'printer' | 'fixed' | 'escpos'
 }
 
 /** Prints the given element straight to the saved printer. No dialog. */
 export async function printElement(selector: string, opts: PrintTarget): Promise<void> {
   const node = document.querySelector(selector) as HTMLElement | null
-  if (!node) throw new Error('Print karne ke liye kuch nahi mila')
+  if (!node) throw new Error('There is nothing to print.')
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${PRINT_CSS}</style></head><body>${serialize(node)}</body></html>`
-  await api.printHtml(html, opts)
+  await api.printHtml(html, { ...opts, widthMm: opts.widthMm ?? receiptOptions().paperMm })
 }

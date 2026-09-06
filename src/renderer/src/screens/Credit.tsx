@@ -141,8 +141,7 @@ export function Credit({
           <PaymentReceipt data={slip} shop={shop} />
           <PrintPreview
             title="Payment Receipt"
-            widthMm={80}
-            onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+            onPrint={() => printElement('.print-area', { target: 'receipt' })}
             onClose={() => setSlip(null)}
           >
             <PaymentReceipt data={slip} shop={shop} inline />
@@ -155,8 +154,7 @@ export function Credit({
           <Receipt data={receipt} shop={shop} />
           <PrintPreview
             title={`Bill #${receipt.no}`}
-            widthMm={80}
-            onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+            onPrint={() => printElement('.print-area', { target: 'receipt' })}
             onClose={() => setReceipt(null)}
           >
             <Receipt data={receipt} shop={shop} inline />
@@ -169,8 +167,7 @@ export function Credit({
           <SchedulePrint data={schedule} shop={shop} />
           <PrintPreview
             title="Instalment Plan"
-            widthMm={80}
-            onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+            onPrint={() => printElement('.print-area', { target: 'receipt' })}
             onClose={() => setSchedule(null)}
           >
             <SchedulePrint data={schedule} shop={shop} inline />

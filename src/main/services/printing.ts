@@ -1,5 +1,8 @@
 import { BrowserWindow } from 'electron'
 import { getSetting } from './settings'
+import { resolvePageMode, type PageMode } from './page-mode'
+import { dotsForPaper, printableMm, rasterBands, FEED_AND_CUT, INIT } from './escpos'
+import { sendRaw } from './raw-print'
 
 /** Electron page sizes are in microns. */
 const mm = (v: number): number => Math.round(v * 1000)
@@ -30,6 +33,8 @@ export interface PrintOptions {
   /** Fixed paper height. Omit for a receipt: the roll is cut to the content. */
   heightMm?: number
   copies?: number
+  /** Overrides the saved mode, so a diagnostic can try each one in turn. */
+  pageMode?: PageMode
 }
 
 /**
@@ -42,20 +47,105 @@ export interface PrintOptions {
 /** How long to wait for the spooler before giving up. */
 const PRINT_TIMEOUT_MS = 20_000
 
+/**
+ * Prints by rasterising the receipt and speaking ESC/POS to the printer.
+ *
+ * The head starts burning at its own first printable dot, so a raster needs no
+ * left offset and cannot clip an edge: the calibration the driver route needs
+ * simply does not apply here. The picture sent is the one the preview showed,
+ * which is a stronger guarantee than laying the receipt out twice.
+ */
+async function printRaster(
+  win: BrowserWindow,
+  deviceName: string,
+  opts: PrintOptions
+): Promise<void> {
+  const dots = dotsForPaper(opts.widthMm)
+  const mm = printableMm(dots)
+  const cssWidth = Math.round((mm / 25.4) * 96)
+  /** One screenful at a time: a window cannot be made taller than the screen. */
+  const VIEWPORT = 800
+
+  const totalCss = (await win.webContents.executeJavaScript(`
+    (() => {
+      const s = document.createElement('style')
+      s.textContent =
+        'html,body{width:${mm}mm;margin:0;padding:0;background:#fff;overflow:hidden}' +
+        // A scrollbar is part of the picture once captured, and steals the width
+        // it occupies from the right of every line.
+        '::-webkit-scrollbar{width:0;height:0;display:none}' +
+        '.receipt{width:${mm}mm !important;margin:0 !important}'
+      document.head.appendChild(s)
+      const el = document.body.firstElementChild || document.body
+      return Math.ceil(el.getBoundingClientRect().height)
+    })()
+  `)) as number
+
+  win.setContentSize(cssWidth, Math.min(Math.max(totalCss, 20), VIEWPORT))
+  // A beat for the relayout to paint before the frame is grabbed.
+  await new Promise((r) => setTimeout(r, 150))
+
+  const scale = dots / cssWidth
+  const totalRows = Math.round(totalCss * scale)
+  const bands: Buffer[] = []
+  let emitted = 0
+
+  for (let offset = 0; offset < totalCss && emitted < totalRows; offset += VIEWPORT) {
+    // Scrolling to the very bottom stops short, so the last screenful overlaps
+    // the one before it. Asking where it actually landed says how much of this
+    // capture is new and how much to skip.
+    const landed = (await win.webContents.executeJavaScript(
+      `(() => { document.documentElement.style.overflow = 'visible'
+                window.scrollTo(0, ${offset})
+                document.documentElement.style.overflow = 'hidden'
+                return Math.round(window.scrollY) })()`
+    )) as number
+    await new Promise((r) => setTimeout(r, 90))
+
+    // Captured at whatever the display's scale is, then resized to the head's
+    // dot grid. Supersampling that way keeps small type legible at 203 dpi.
+    const image = (await win.webContents.capturePage()).resize({ width: dots })
+    const bitmap = image.toBitmap()
+    const captured = Math.floor(bitmap.length / 4 / dots)
+    if (captured < 1) throw new Error('The receipt could not be prepared for this printer.')
+
+    const skip = Math.min(Math.max(Math.round((offset - landed) * scale), 0), captured)
+    const want = Math.min(captured - skip, totalRows - emitted)
+    if (want < 1) break
+
+    bands.push(rasterBands(bitmap, dots, captured, dots, skip, want))
+    emitted += want
+  }
+
+  if (emitted < 1) throw new Error('The receipt came out empty. Try another page setting.')
+
+  console.log(`[print] escpos · ${dots}×${emitted} dots → ${deviceName || 'usb'}`)
+  await sendRaw(deviceName, Buffer.concat([INIT, ...bands, FEED_AND_CUT]))
+}
+
 export async function printHtml(html: string, opts: PrintOptions): Promise<void> {
   const deviceName =
     (opts.target === 'label' ? getSetting('label_printer') : getSetting('receipt_printer')) ?? ''
 
+  const mode = resolvePageMode(opts, deviceName, getSetting)
+
+  // ESC/POS on a Mac goes straight to the USB endpoint, because macOS has no
+  // driver for these printers and no raw queue to install one into. There is
+  // nothing for the spooler to list, so asking it is the wrong question.
+  const viaSpooler = mode !== 'escpos' || process.platform === 'win32'
+
   // Fail fast and say why. Electron's print callback simply never fires when
   // there is nothing to print to, which left the button spinning for ever.
-  const printers = await listPrinters()
-  if (printers.length === 0) {
-    throw new Error('No printer is connected to this computer. Connect one and try again.')
-  }
-  if (deviceName && !printers.some((p) => p.name === deviceName)) {
-    throw new Error(
-      `The saved printer "${deviceName}" is not available. Pick another one under Settings → Printer.`
-    )
+  if (viaSpooler) {
+    const printers = await listPrinters()
+    if (printers.length === 0) {
+      throw new Error('No printer is connected to this computer. Connect one and try again.')
+    }
+    if (deviceName && !printers.some((p) => p.name === deviceName)) {
+      throw new Error(
+        `The saved printer "${deviceName}" is not available. Pick another one under Settings → Printer.`
+      )
+    }
   }
 
   const win = new BrowserWindow({
@@ -69,6 +159,11 @@ export async function printHtml(html: string, opts: PrintOptions): Promise<void>
 
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+
+    if (mode === 'escpos') {
+      await printRaster(win, deviceName, opts)
+      return
+    }
 
     // A roll has no page height — it feeds until the cut. Asking for a fixed
     // 200 mm page made the printer spit out 200 mm for a four-line receipt, so
@@ -107,6 +202,28 @@ export async function printHtml(html: string, opts: PrintOptions): Promise<void>
       }
 
       try {
+        // Some thermal drivers only accept the paper sizes they were installed
+        // with. Asked for anything else they feed a few millimetres, cut, and
+        // print nothing — the job goes through, the paper is blank.
+        const fixedLen = Number(getSetting('print_fixed_len_mm') ?? 200) || 200
+        const pageFor: Record<Exclude<PageMode, 'escpos'>, Electron.WebContentsPrintOptions> = {
+          measured: {
+            margins: { marginType: 'none' },
+            pageSize: { width: mm(opts.widthMm), height: mm(heightMm) }
+          },
+          fixed: {
+            margins: { marginType: 'none' },
+            pageSize: { width: mm(opts.widthMm), height: mm(fixedLen) }
+          },
+          // No page size at all: whatever the driver is set to is what we get.
+          printer: { margins: { marginType: 'printableArea' } }
+        }
+        console.log(
+          `[print] ${mode} · ${
+            mode === 'printer' ? "driver's own paper" : `${opts.widthMm}×${mode === 'fixed' ? fixedLen : heightMm}mm`
+          } → ${deviceName || 'system default printer'}`
+        )
+
         win.webContents.print(
           {
             silent: true,
@@ -114,9 +231,8 @@ export async function printHtml(html: string, opts: PrintOptions): Promise<void>
             // An empty deviceName lets the OS use its default printer, which is
             // the sane fallback before anyone has been into Settings.
             ...(deviceName ? { deviceName } : {}),
-            margins: { marginType: 'none' },
             copies: opts.copies ?? 1,
-            pageSize: { width: mm(opts.widthMm), height: mm(heightMm) }
+            ...pageFor[mode as Exclude<PageMode, 'escpos'>]
           },
           (success, failureReason) => {
             finish(success ? undefined : new Error(failureReason || 'The printer refused the job.'))

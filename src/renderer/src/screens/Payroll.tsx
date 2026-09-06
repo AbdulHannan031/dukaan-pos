@@ -211,7 +211,7 @@ export function Payroll({ user }: { user: SessionUser }): JSX.Element {
                   try {
                     setPrinting(true)
                     setError('')
-                    await printElement('.print-area', { target: 'receipt', widthMm: 80 })
+                    await printElement('.print-area', { target: 'receipt' })
                   } catch (e) {
                     setError((e as Error).message)
                   } finally {

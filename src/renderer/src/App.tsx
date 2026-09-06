@@ -24,6 +24,7 @@ import { Returns } from './screens/Returns'
 import { Installments } from './screens/Installments'
 import { Activation } from './screens/Activation'
 import { api, canSeeMoney, type LicenseStatus, type SessionUser } from './lib/api'
+import { readReceiptOptions, setReceiptOptions } from './lib/receipt'
 
 type Stage = 'loading' | 'setup' | 'login' | 'ready'
 
@@ -76,6 +77,12 @@ export function App(): JSX.Element {
     }
     const b = await api.getBusiness()
     if (b?.name) setShop(b)
+    // Loaded once, up front: every preview and every print job reads these, and
+    // they have to be the same numbers in both places.
+    await api
+      .settings()
+      .then((s) => setReceiptOptions(readReceiptOptions(s as Record<string, string>)))
+      .catch(() => undefined)
     setStage('login')
   }, [])
 

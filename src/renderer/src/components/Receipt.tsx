@@ -1,7 +1,9 @@
 import { createPortal } from 'react-dom'
 import type { JSX } from 'react'
 import { CodeImage } from './CodeImage'
+import { ReceiptHead, type ShopInfo } from './ReceiptHead'
 import { formatMoney } from '../lib/money'
+import { paperStyle, receiptOptions } from '../lib/receipt'
 
 export interface ReceiptData {
   no: string
@@ -17,12 +19,7 @@ export interface ReceiptData {
   change?: number | null
 }
 
-export interface ShopInfo {
-  name: string
-  address?: string | null
-  phone1?: string | null
-  receipt_footer?: string | null
-}
+export type { ShopInfo }
 
 /**
  * An 80 mm thermal receipt.
@@ -49,11 +46,15 @@ export function Receipt({
   )
   const itemCount = data.lines.reduce((s, l) => s + l.qty, 0)
 
+  const opts = receiptOptions()
+
   const body = (
-    <div className={inline ? 'receipt' : 'print-area receipt'} aria-hidden={inline ? undefined : true}>
-      <div className="rc-shop">{shop.name}</div>
-      {shop.address ? <div className="rc-center rc-sm">{shop.address}</div> : null}
-      {shop.phone1 ? <div className="rc-center rc-sm">Ph: {shop.phone1}</div> : null}
+    <div
+      className={inline ? 'receipt' : 'print-area receipt'}
+      style={paperStyle(opts)}
+      aria-hidden={inline ? undefined : true}
+    >
+      <ReceiptHead shop={shop} />
 
       <div className="rc-rule" />
 
@@ -123,9 +124,13 @@ export function Receipt({
       </div>
 
       <div className="rc-center rc-sm rc-foot">
-        {shop.receipt_footer ? <div className="rc-strong">{shop.receipt_footer}</div> : <div className="rc-strong">Thank you!</div>}
-        <div>Exchange within 7 days with this receipt</div>
-        <div>Sale items and used sets are not returnable</div>
+        <div className="rc-strong">{shop.receipt_footer || 'Thank you!'}</div>
+        {opts.showPolicy ? (
+          <>
+            {opts.policy1 ? <div>{opts.policy1}</div> : null}
+            {opts.policy2 ? <div>{opts.policy2}</div> : null}
+          </>
+        ) : null}
       </div>
     </div>
   )

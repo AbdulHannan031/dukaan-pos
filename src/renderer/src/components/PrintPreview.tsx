@@ -1,5 +1,6 @@
 import { useState, type JSX, type ReactNode } from 'react'
 import { Printer, X } from 'lucide-react'
+import { receiptOptions } from '../lib/receipt'
 
 /**
  * Shows what is about to come out of the printer, at the real paper width,
@@ -14,13 +15,16 @@ export function PrintPreview({
   onClose
 }: {
   title: string
-  widthMm: number
+  /** Omit for a receipt: the shop's configured roll width is used, so the
+      preview is the same width as the paper the job goes out on. */
+  widthMm?: number
   children: ReactNode
   onPrint: () => Promise<void>
   onClose: () => void
 }): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const paperMm = widthMm ?? receiptOptions().paperMm
 
   return (
     <div className="scrim on-top" role="dialog" aria-modal="true">
@@ -29,11 +33,11 @@ export function PrintPreview({
           <Printer size={18} />
           <h2>{title}</h2>
           <span className="grow" />
-          <span className="sub">{widthMm} mm paper</span>
+          <span className="sub">{paperMm} mm paper</span>
         </div>
 
         <div className="paper-frame">
-          <div className="paper" style={{ width: `${widthMm}mm` }}>{children}</div>
+          <div className="paper" style={{ width: `${paperMm}mm` }}>{children}</div>
         </div>
 
         {error ? <div className="error-bar" role="alert">{error}</div> : null}

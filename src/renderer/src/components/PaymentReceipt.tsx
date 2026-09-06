@@ -1,6 +1,8 @@
 import { createPortal } from 'react-dom'
 import type { JSX } from 'react'
+import { ReceiptHead, type ShopInfo } from './ReceiptHead'
 import { formatMoney } from '../lib/money'
+import { paperStyle } from '../lib/receipt'
 
 export interface PaymentReceiptData {
   customer: string
@@ -34,13 +36,16 @@ export function PaymentReceipt({
   inline = false
 }: {
   data: PaymentReceiptData
-  shop: { name: string; address?: string | null; phone1?: string | null }
+  shop: ShopInfo
   inline?: boolean
 }): JSX.Element {
   const body = (
-    <div className={inline ? 'receipt' : 'print-area receipt'} aria-hidden={inline ? undefined : true}>
-      <div className="rc-shop">{shop.name}</div>
-      {shop.phone1 ? <div className="rc-center rc-sm">Ph: {shop.phone1}</div> : null}
+    <div
+      className={inline ? 'receipt' : 'print-area receipt'}
+      style={paperStyle()}
+      aria-hidden={inline ? undefined : true}
+    >
+      <ReceiptHead shop={shop} />
       <div className="rc-center rc-strong" style={{ marginTop: '1mm' }}>PAYMENT RECEIVED</div>
 
       <div className="rc-rule" />

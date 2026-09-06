@@ -611,8 +611,7 @@ export function Billing({
       {previewing && done ? (
         <PrintPreview
           title="Receipt"
-          widthMm={80}
-          onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+          onPrint={() => printElement('.print-area', { target: 'receipt' })}
           onClose={() => setPreviewing(false)}
         >
           <Receipt data={done} shop={shop} inline />
@@ -629,7 +628,7 @@ export function Billing({
 function AutoPrint({ onFail }: { onFail: (message: string) => void }): null {
   useEffect(() => {
     const t = setTimeout(() => {
-      printElement('.print-area', { target: 'receipt', widthMm: 80 }).catch((e: Error) => {
+      printElement('.print-area', { target: 'receipt' }).catch((e: Error) => {
         // Silent failure is worse than none: the cashier would hand over
         // change believing a receipt had printed.
         console.error('[print] auto print failed', e.message)

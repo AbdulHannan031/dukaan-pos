@@ -1,17 +1,154 @@
 import { useEffect, useState, type JSX } from 'react'
 import {
-  Check, DatabaseBackup, KeyRound, Percent, Plus, Printer, Store, Trash2, TriangleAlert, UserRound
+  Check, DatabaseBackup, KeyRound, Percent, Plus, Printer, Receipt as ReceiptIcon, Store, Trash2,
+  TriangleAlert, UserRound
 } from 'lucide-react'
 import { api, type AccountRow, type FeeRule, type LicenseStatus, type SessionUser } from '../lib/api'
 import { Activation } from './Activation'
 import { AskDialog } from '../components/AskDialog'
 import { formatMoney, parseMoney } from '../lib/money'
+import {
+  DEFAULT_RECEIPT, paperStyle, readReceiptOptions, receiptSettingKeys, setReceiptOptions,
+  type ReceiptOptions
+} from '../lib/receipt'
+import { printElement } from '../lib/print'
 
 const KIND_LABEL: Record<string, string> = {
   cashout: 'Cash Out',
   sendmoney: 'Send Money',
   billpay: 'Bill',
   load: 'Load'
+}
+
+const PAGE_MODES = [
+  {
+    id: 'measured' as const,
+    label: 'Cut to the receipt',
+    hint: 'Asks the printer for a page exactly as long as the receipt. Nothing is wasted, and this is what most printers want.'
+  },
+  {
+    id: 'printer' as const,
+    label: "Printer's own size",
+    hint: 'Sends no page size at all and lets the driver use whatever it is set to. Wastes a little paper, but works on drivers that refuse a custom size.'
+  },
+  {
+    id: 'fixed' as const,
+    label: 'Fixed length',
+    hint: 'Asks for a long fixed page. For drivers that want a real size but will not take an unusual one.'
+  },
+  {
+    id: 'escpos' as const,
+    label: 'Direct to printer',
+    hint: "Skips the driver and speaks the printer's own language. Cannot clip an edge, wastes no paper, and cuts by itself. Use this when a printer refuses every page size."
+  }
+]
+
+/** A two-button choice. Bigger targets than a checkbox, and it says what it does. */
+function YesNo({
+  value,
+  onChange,
+  yes = 'Show',
+  no = 'Hide'
+}: {
+  value: boolean
+  onChange: (v: boolean) => void
+  yes?: string
+  no?: string
+}): JSX.Element {
+  return (
+    <div className="chip-row">
+      <button type="button" className={`chip${value ? ' on' : ''}`} onClick={() => onChange(true)}>
+        {yes}
+      </button>
+      <button type="button" className={`chip${!value ? ' on' : ''}`} onClick={() => onChange(false)}>
+        {no}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * The calibration slip.
+ *
+ * The ruler is deliberately laid out across the whole roll from x = 0, outside
+ * the printable window the rest of the slip respects. Whatever survives on the
+ * paper is the printer's real printable strip, readable in millimetres. That is
+ * a measurement; everything else about thermal printers is guesswork.
+ */
+function TestSlip({
+  mode,
+  rc,
+  shopName
+}: {
+  mode: (typeof PAGE_MODES)[number]
+  rc: ReceiptOptions
+  shopName: string
+}): JSX.Element {
+  return (
+    <div id={`test-slip-${mode.id}`}>
+      <div className="receipt" style={{ ...paperStyle(rc), paddingBottom: '2mm' }}>
+        <div className="rc-shop">PRINTER TEST</div>
+        <div className="rc-center rc-sm">{shopName}</div>
+
+        <div className="rc-rule" />
+        <div className="rc-kv"><span>Roll</span><span>{rc.paperMm} mm</span></div>
+        <div className="rc-kv">
+          <span>Printing</span>
+          <span>{rc.leftMm} to {rc.leftMm + rc.printWidthMm} mm</span>
+        </div>
+        <div className="rc-kv rc-strong"><span>Page setting</span><span>{mode.label}</span></div>
+        <div className="rc-kv">
+          <span>Printed</span>
+          <span>{new Date().toLocaleString('en-PK', { dateStyle: 'short', timeStyle: 'short' })}</span>
+        </div>
+
+        <div className="rc-rule" />
+        <div style={{ border: '1px solid #000', textAlign: 'center', fontWeight: 700, padding: '1mm 0' }}>
+          BOTH EDGES MUST SHOW
+        </div>
+      </div>
+
+      <div style={{ width: `${rc.paperMm}mm`, marginLeft: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            height: '8mm',
+            borderBottom: '1px solid #000',
+            fontFamily: 'monospace',
+            fontSize: '6pt'
+          }}
+        >
+          {Array.from({ length: Math.floor(rc.paperMm / 5) }, (_, i) => i * 5).map((m) => (
+            <div
+              key={m}
+              style={{
+                flex: '0 0 5mm',
+                height: m % 10 === 0 ? '8mm' : '4mm',
+                borderLeft: '1px solid #000',
+                position: 'relative'
+              }}
+            >
+              {m % 10 === 0 ? (
+                <span style={{ position: 'absolute', left: '0.4mm', top: '0.2mm' }}>{m}</span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="receipt" style={{ ...paperStyle(rc), paddingTop: '2mm' }}>
+        <div className="rc-center rc-sm rc-foot">
+          <div className="rc-strong">Read the ruler above</div>
+          <div>First number on the paper goes in &quot;Starts at&quot;.</div>
+          <div>Last number minus the first goes in &quot;Width&quot;.</div>
+          <div style={{ marginTop: '1.5mm' }}>
+            This slip printed with: <strong>{mode.label}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function Settings({ user }: { user: SessionUser }): JSX.Element {
@@ -23,6 +160,7 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
   const [newUser, setNewUser] = useState<{ name: string; pin: string; role: 'admin' | 'cashier' } | null>(null)
   const [printers, setPrinters] = useState<{ name: string; displayName: string; isDefault: boolean }[]>([])
   const [settings, setSettings] = useState<Record<string, string>>({})
+  const [rc, setRc] = useState<ReceiptOptions>(DEFAULT_RECEIPT)
   const [license, setLicense] = useState<LicenseStatus | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [pinFor, setPinFor] = useState<{ id: number; name: string } | null>(null)
@@ -39,7 +177,14 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
     api.backups().then(setBackups).catch(() => setBackups([]))
     api.allUsers().then(setUsers).catch(() => setUsers([]))
     api.printers().then(setPrinters).catch(() => setPrinters([]))
-    api.settings().then(setSettings).catch(() => undefined)
+    api
+      .settings()
+      .then((s) => {
+        const map = s as Record<string, string>
+        setSettings(map)
+        setRc(readReceiptOptions(map))
+      })
+      .catch(() => undefined)
     api.licenseStatus().then(setLicense).catch(() => undefined)
   }
 
@@ -64,6 +209,12 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
   }
 
   const isAdmin = user.role === 'admin'
+
+  // The page setting is remembered per printer: a shop with a Speed-X and a
+  // Black Copper on the same counter can need a different answer for each.
+  const rcPrinter = settings.receipt_printer ?? ''
+  const modeKey = rcPrinter ? `print_page_mode:${rcPrinter}` : 'print_page_mode'
+  const pageMode = settings[modeKey] ?? 'measured'
 
   return (
     <div className="stack-lg" style={{ maxWidth: 900, margin: '0 auto' }}>
@@ -96,6 +247,136 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
         </div>
         <div className="actions">
           <button type="button" className="btn btn-confirm" onClick={() => act(() => api.saveBusiness(shop), 'Shop details saved')}>
+            <Check size={22} strokeWidth={2.5} /> Save
+          </button>
+        </div>
+      </div>
+
+      <div className="card stack">
+        <span className="title"><ReceiptIcon size={20} style={{ verticalAlign: -3 }} /> Receipt</span>
+        <span className="hint">
+          What prints on the paper slip. Press Print on any bill afterwards to see it in the preview.
+        </span>
+
+        <div className="field">
+          <label>Shop name on the receipt</label>
+          <YesNo value={rc.showName} onChange={(v) => setRc({ ...rc, showName: v })} />
+        </div>
+        <div className="field">
+          <label>Address</label>
+          <YesNo value={rc.showAddress} onChange={(v) => setRc({ ...rc, showAddress: v })} />
+        </div>
+        <div className="field">
+          <label>Phone number</label>
+          <YesNo value={rc.showPhone} onChange={(v) => setRc({ ...rc, showPhone: v })} />
+        </div>
+
+        <div className="field">
+          <label>Return and exchange note</label>
+          <YesNo value={rc.showPolicy} onChange={(v) => setRc({ ...rc, showPolicy: v })} />
+        </div>
+        {rc.showPolicy ? (
+          <>
+            <div className="field">
+              <label htmlFor="rp1">First line</label>
+              <input
+                id="rp1"
+                value={rc.policy1}
+                onChange={(e) => setRc({ ...rc, policy1: e.target.value })}
+                placeholder="Exchange within 7 days with this receipt"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="rp2">Second line</label>
+              <input
+                id="rp2"
+                value={rc.policy2}
+                onChange={(e) => setRc({ ...rc, policy2: e.target.value })}
+                placeholder="Sale items and used sets are not returnable"
+              />
+            </div>
+          </>
+        ) : null}
+
+        <div className="field">
+          <label>Paper width</label>
+          <div className="chip-row">
+            {[80, 58].map((w) => (
+              <button
+                key={w}
+                type="button"
+                className={`chip${rc.paperMm === w ? ' on' : ''}`}
+                onClick={() => setRc({ ...rc, paperMm: w })}
+              >
+                {w} mm{w === 80 ? ' (3 inch)' : ' (2 inch)'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Printable area</label>
+          <span className="hint" style={{ marginBottom: 'var(--s-2)' }}>
+            A thermal printer cannot burn the full width of the roll, and the strip it can reach is
+            not in the same place on every model. Press <strong>Test Print</strong> under Printer
+            below: it prints a ruler. Read the first and last numbers that came out on the paper and
+            enter them here.
+          </span>
+          <div className="money-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <div className="field">
+              <label htmlFor="rcl">Starts at</label>
+              <div className="row" style={{ gap: 'var(--s-2)', padding: 0, border: 'none' }}>
+                <input
+                  id="rcl"
+                  className="price-input"
+                  style={{ width: 100 }}
+                  inputMode="decimal"
+                  value={String(rc.leftMm)}
+                  onChange={(e) => setRc({ ...rc, leftMm: Math.max(0, Number(e.target.value) || 0) })}
+                />
+                <span className="label">mm</span>
+              </div>
+              <span className="hint">First number you can read on the ruler.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="rcw">Width</label>
+              <div className="row" style={{ gap: 'var(--s-2)', padding: 0, border: 'none' }}>
+                <input
+                  id="rcw"
+                  className="price-input"
+                  style={{ width: 100 }}
+                  inputMode="decimal"
+                  value={String(rc.printWidthMm)}
+                  onChange={(e) =>
+                    setRc({ ...rc, printWidthMm: Math.max(20, Number(e.target.value) || 20) })
+                  }
+                />
+                <span className="label">mm</span>
+              </div>
+              <span className="hint">Last number, minus the first.</span>
+            </div>
+          </div>
+          <span className="hint">
+            Prints from {rc.leftMm} mm to {rc.leftMm + rc.printWidthMm} mm across a {rc.paperMm} mm
+            roll. Cut off on the left? Raise <em>Starts at</em>. Cut off on the right? Lower{' '}
+            <em>Width</em>.
+          </span>
+        </div>
+
+        <div className="actions">
+          <button
+            type="button"
+            className="btn btn-confirm"
+            onClick={() =>
+              act(async () => {
+                for (const [key, value] of Object.entries(receiptSettingKeys(rc))) {
+                  await api.setSetting(key, value)
+                }
+                // The live copy every preview and print job reads.
+                setReceiptOptions(rc)
+              }, 'Receipt settings saved')
+            }
+          >
             <Check size={22} strokeWidth={2.5} /> Save
           </button>
         </div>
@@ -139,7 +420,7 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
               style={{ height: 44, border: '1px solid var(--border)', borderRadius: 'var(--r-control)', font: 'inherit', padding: '0 var(--s-2)' }}
             >
               <option value="block_up">Round up</option>
-              <option value="exact">Bilkul Matches</option>
+              <option value="exact">Exact amount</option>
               <option value="block_down">Round down</option>
             </select>
             {isAdmin ? (
@@ -154,7 +435,7 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
             ) : null}
           </div>
         ))}
-        {!isAdmin ? <span className="hint">Rate only malik badal sakta hai.</span> : null}
+        {!isAdmin ? <span className="hint">Only the owner can change these rates.</span> : null}
       </div>
 
       <div className="card stack">
@@ -169,7 +450,7 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
           ) : null}
         </div>
         <span className="hint">
-          Staff ko apna PIN dein. Cashier only bechta hai — munafa, kharid rate aur report only malik dekhta hai.
+          Give each member of staff their own PIN. A cashier can only sell. Cost prices, profit and reports are the owner’s alone.
         </span>
         {users.map((u) => (
           <div className="row" key={u.id}>
@@ -321,12 +602,13 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
       <div className="card stack">
         <span className="title"><Printer size={20} style={{ verticalAlign: -3 }} /> Printer</span>
         <span className="hint">
-          Pick a printer here and receipts print straight away, with no dialog.
+          Every printer installed on this computer is listed. Pick one for receipts and one for
+          labels, and printing goes straight to it with no dialog. They can be the same machine.
         </span>
 
         {(['receipt_printer', 'label_printer'] as const).map((key) => (
           <div className="field" key={key}>
-            <label>{key === 'receipt_printer' ? 'Print Receipter' : 'Label Printer'}</label>
+            <label>{key === 'receipt_printer' ? 'Receipt printer' : 'Label printer'}</label>
             <div className="chip-row">
               {printers.map((pr) => (
                 <button
@@ -341,13 +623,102 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
                   }
                 >
                   {pr.displayName}
-                  {pr.isDefault ? ' (default)' : ''}
+                  {pr.isDefault ? ' (Windows default)' : ''}
                 </button>
               ))}
-              {printers.length === 0 ? <span className="label">No printers found</span> : null}
+              {printers.length === 0 ? (
+                <span className="label">
+                  No printers found. Connect one and install its driver, then reopen Settings.
+                </span>
+              ) : null}
             </div>
+            {settings[key] && !printers.some((p) => p.name === settings[key]) ? (
+              <span className="hint" style={{ color: 'var(--red-600)' }}>
+                The saved printer &quot;{settings[key]}&quot; is not connected right now. Pick another
+                one, or plug it back in.
+              </span>
+            ) : null}
           </div>
         ))}
+
+        <div className="field">
+          <label>How the page is sent{rcPrinter ? ` to ${rcPrinter}` : ''}</label>
+          <div className="chip-row">
+            {PAGE_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`chip${pageMode === m.id ? ' on' : ''}`}
+                onClick={() =>
+                  act(async () => {
+                    await api.setSetting(modeKey, m.id)
+                    setSettings((s) => ({ ...s, [modeKey]: m.id }))
+                  }, `Page setting: ${m.label}`)
+                }
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <span className="hint">
+            {PAGE_MODES.find((m) => m.id === pageMode)?.hint}
+            {rcPrinter
+              ? ' This is remembered for each printer, so two printers can be set differently.'
+              : ' Pick a receipt printer above to set this for it.'}
+          </span>
+        </div>
+
+        <div className="field">
+          <label>Check a printer</label>
+          <div className="actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() =>
+                act(
+                  () => printElement(`#test-slip-${pageMode}`, { target: 'receipt' }),
+                  'Test slip sent to the printer'
+                )
+              }
+            >
+              <Printer size={20} /> Test Print
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() =>
+                act(async () => {
+                  // One slip per mode, each stamped with the mode that produced
+                  // it. Whichever comes out readable is the one to select, which
+                  // beats changing a setting and reprinting once per guess.
+                  //
+                  // A mode that errors does not stop the rest: the whole point
+                  // is to find the one that works, and the ones that fail are
+                  // the expected half of the answer.
+                  const failed: string[] = []
+                  for (const m of PAGE_MODES) {
+                    try {
+                      await printElement(`#test-slip-${m.id}`, {
+                        target: 'receipt',
+                        pageMode: m.id
+                      })
+                    } catch (e) {
+                      failed.push(`${m.label} — ${(e as Error).message}`)
+                    }
+                  }
+                  if (failed.length === PAGE_MODES.length) throw new Error(failed[0])
+                }, 'A slip sent for every setting')
+              }
+            >
+              Try Every Setting
+            </button>
+          </div>
+          <span className="hint">
+            The slip carries a ruler for setting the printable area, and says which page setting
+            printed it. If a printer feeds a short blank strip and cuts, use
+            <strong> Try Every Setting</strong> and keep whichever one comes out readable.
+          </span>
+        </div>
 
         <div className="field">
           <label>Print the receipt automatically?</label>
@@ -386,7 +757,7 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
           A backup is taken automatically each day.
         </span>
         <div className="actions" style={{ justifyContent: 'flex-start' }}>
-          <button type="button" className="btn btn-primary" onClick={() => act(() => api.backupNow(), 'Backup ban gaya')}>
+          <button type="button" className="btn btn-primary" onClick={() => act(() => api.backupNow(), 'Backup created')}>
             <DatabaseBackup size={20} /> Back Up Now
           </button>
         </div>
@@ -400,6 +771,21 @@ export function Settings({ user }: { user: SessionUser }): JSX.Element {
           ))}
           {backups.length === 0 ? <span className="label">No backups yet</span> : null}
         </div>
+      </div>
+
+      {/* The test slip. Parked off-screen rather than hidden, because a display:
+          none element has no layout and the printer would be handed nothing.
+          The wrapper does the hiding so the slip's own inline style carries
+          only the paper geometry into the print window. */}
+      {/* One calibration slip per page setting. Parked off-screen rather than
+          hidden, because a display:none element has no layout and the printer
+          would be handed nothing. The wrapper does the hiding, so each slip's
+          own inline style carries only the paper geometry into the print
+          window. */}
+      <div style={{ position: 'fixed', left: -10000, top: 0 }} aria-hidden="true">
+        {PAGE_MODES.map((m) => (
+          <TestSlip key={m.id} mode={m} rc={rc} shopName={shop.name || 'Dukaan POS'} />
+        ))}
       </div>
     </div>
   )

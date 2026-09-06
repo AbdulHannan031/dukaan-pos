@@ -299,8 +299,7 @@ export function Installments({ user }: { user: SessionUser }): JSX.Element {
           <PaymentReceipt data={slip} shop={shop} />
           <PrintPreview
             title="Payment Receipt"
-            widthMm={80}
-            onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+            onPrint={() => printElement('.print-area', { target: 'receipt' })}
             onClose={() => setSlip(null)}
           >
             <PaymentReceipt data={slip} shop={shop} inline />
@@ -311,8 +310,7 @@ export function Installments({ user }: { user: SessionUser }): JSX.Element {
       {schedule ? (
         <PrintPreview
           title="Instalment Plan"
-          widthMm={80}
-          onPrint={() => printElement('.print-area', { target: 'receipt', widthMm: 80 })}
+          onPrint={() => printElement('.print-area', { target: 'receipt' })}
           onClose={() => setSchedule(null)}
         >
           <SchedulePrint data={schedule} shop={shop} inline />

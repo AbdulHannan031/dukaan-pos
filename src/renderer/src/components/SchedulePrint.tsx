@@ -1,6 +1,8 @@
 import { createPortal } from 'react-dom'
 import type { JSX } from 'react'
+import { ReceiptHead, type ShopInfo } from './ReceiptHead'
 import { formatMoney } from '../lib/money'
+import { paperStyle } from '../lib/receipt'
 
 export interface ScheduleData {
   customer: string
@@ -28,7 +30,7 @@ export function SchedulePrint({
   inline = false
 }: {
   data: ScheduleData
-  shop: { name: string; address?: string | null; phone1?: string | null }
+  shop: ShopInfo
   /** Rendered in place for a preview, rather than into the print portal. */
   inline?: boolean
 }): JSX.Element {
@@ -40,9 +42,12 @@ export function SchedulePrint({
   // cannot eat the figure printed at the bottom.
   let running = outstanding
   const body = (
-    <div className={inline ? 'receipt' : 'print-area receipt'} aria-hidden={inline ? undefined : true}>
-      <div className="rc-shop">{shop.name}</div>
-      {shop.phone1 ? <div className="rc-center rc-sm">Ph: {shop.phone1}</div> : null}
+    <div
+      className={inline ? 'receipt' : 'print-area receipt'}
+      style={paperStyle()}
+      aria-hidden={inline ? undefined : true}
+    >
+      <ReceiptHead shop={shop} />
       <div className="rc-center rc-strong" style={{ marginTop: '1mm' }}>INSTALMENT PLAN</div>
 
       <div className="rc-rule" />
