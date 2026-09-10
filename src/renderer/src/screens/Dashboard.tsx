@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
 import {
   AlertTriangle, ArrowDownLeft, Banknote, CircleDollarSign, Package, Receipt,
-  RotateCcw, TrendingUp, Users, Wallet
+  RotateCcw, Smartphone, TrendingUp, Users, Wallet
 } from 'lucide-react'
 import type { Route } from '../components/Sidebar'
 import { api, canSeeMoney, type AccountRow, type SessionUser } from '../lib/api'
@@ -14,7 +14,11 @@ import { formatMoney } from '../lib/money'
 export function Dashboard({ go, user }: { go: (r: Route) => void; user: SessionUser }): JSX.Element {
   const owner = canSeeMoney(user)
   const [accounts, setAccounts] = useState<AccountRow[]>([])
-  const [today, setToday] = useState({ count: 0, sales: 0, profit: 0 })
+  const [today, setToday] = useState({
+    count: 0, sales: 0, profit: 0,
+    mobile_count: 0, mobile_sales: 0, mobile_profit: 0,
+    shop_sales: 0, shop_profit: 0
+  })
   const [services, setServices] = useState({ count: 0, margin: 0 })
   const [spend, setSpend] = useState({ expenses: 0, withdrawals: 0 })
   const [owed, setOwed] = useState({ total: 0, overdue90: 0 })
@@ -31,7 +35,9 @@ export function Dashboard({ go, user }: { go: (r: Route) => void; user: SessionU
     }
   }, [owner])
 
-  const profit = today.profit + services.margin - spend.expenses
+  // Handsets are left out of this figure and given their own tile. One phone can
+  // out-earn a week of accessories, so mixing them hides how the counter did.
+  const profit = today.shop_profit + services.margin - spend.expenses
 
   return (
     <div className="stack-lg">
@@ -41,8 +47,25 @@ export function Dashboard({ go, user }: { go: (r: Route) => void; user: SessionU
             <span className="kpi-icon tone-green"><Receipt size={18} /></span>
             <span className="kpi-label">Today's Sales</span>
           </div>
-          <span className="kpi-value">{formatMoney(today.sales)}</span>
-          <span className="kpi-note">{today.count} {today.count === 1 ? 'bill' : 'bills'}</span>
+          <span className="kpi-value">{formatMoney(today.shop_sales)}</span>
+          <span className="kpi-note">
+            {today.count} {today.count === 1 ? 'bill' : 'bills'} · mobile sets counted separately
+          </span>
+        </div>
+
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className="kpi-icon tone-blue"><Smartphone size={18} /></span>
+            <span className="kpi-label">Mobile Sets</span>
+          </div>
+          <span className="kpi-value">{formatMoney(today.mobile_sales)}</span>
+          <span className="kpi-note" style={owner && today.mobile_profit !== 0
+            ? { color: today.mobile_profit < 0 ? 'var(--red-600)' : 'var(--green-600)' }
+            : undefined}>
+            {owner
+              ? `${today.mobile_count} sold · ${formatMoney(today.mobile_profit)} profit`
+              : `${today.mobile_count} sold today`}
+          </span>
         </div>
 
         <div className="kpi">
@@ -69,12 +92,14 @@ export function Dashboard({ go, user }: { go: (r: Route) => void; user: SessionU
           <div className="kpi">
             <div className="kpi-top">
               <span className="kpi-icon tone-green"><TrendingUp size={18} /></span>
-              <span className="kpi-label">Today's Profit</span>
+              <span className="kpi-label">Shop Profit</span>
             </div>
             <span className="kpi-value" style={{ color: profit < 0 ? 'var(--red-600)' : 'var(--green-600)' }}>
               {formatMoney(profit)}
             </span>
-            <span className="kpi-note">after {formatMoney(spend.expenses)} expenses</span>
+            <span className="kpi-note">
+              after {formatMoney(spend.expenses)} expenses · without mobile sets
+            </span>
           </div>
         ) : null}
       </div>

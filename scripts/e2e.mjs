@@ -173,7 +173,7 @@ await shot('04-settings')
 // ---------- owner: dashboard numbers ----------
 await check('Dashboard shows profit to the owner', async () => {
   await nav('Dashboard')
-  return need("Today's Profit")
+  return need('Shop Profit')
 })
 
 // ---------- owner: make a sale ----------
@@ -382,7 +382,7 @@ await check('Cashier: owner sections are hidden from the menu', async () => {
 
 await check('Cashier: no profit on the dashboard', async () => {
   const body = await text()
-  if (body.includes("Today's Profit")) throw new Error('profit shown to a cashier')
+  if (body.includes('Shop Profit')) throw new Error('profit shown to a cashier')
   return 'profit hidden'
 })
 

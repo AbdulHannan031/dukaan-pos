@@ -68,7 +68,7 @@ export function Reports(): JSX.Element {
         {[
           { k: 'day', l: 'Daily' },
           { k: 'week', l: 'Weekly' },
-          { k: 'month', l: 'Maheena' }
+          { k: 'month', l: 'Monthly' }
         ].map((g) => (
           <button
             key={g.k}
@@ -87,7 +87,7 @@ export function Reports(): JSX.Element {
             <div className="stat">
               <span className="label">Sales</span>
               <span className="money-lg">{formatMoney(pnl.sales_total)}</span>
-              <span className="label">{pnl.bill_count} bill</span>
+              <span className="label">{pnl.bill_count} bills</span>
             </div>
             <div className="stat">
               <span className="label">Booked Profit</span>
@@ -106,7 +106,11 @@ export function Reports(): JSX.Element {
           <div className="card stack" style={{ gap: 0 }}>
             <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>Profit & Loss</span>
             {[
-              ['Goods Margin', pnl.goods_margin, 'green'],
+              // Handsets sit on their own line. One phone can carry more margin
+              // than a week of accessories, and lumping them together hides
+              // which half of the shop actually earned the money.
+              ['Mobile Sets', pnl.mobile_margin, 'green'],
+              ['Other Items', pnl.other_margin, 'green'],
               ['Service Commission', pnl.service_margin, 'green'],
               ['Expenses', -pnl.expenses, 'red'],
               ['Salaries', -pnl.salaries, 'red']
@@ -124,7 +128,7 @@ export function Reports(): JSX.Element {
             </div>
             <div className="row">
               <span style={{ flex: 1 }} className="label">
-                Credit diya {formatMoney(pnl.credit_given)} · recovered {formatMoney(pnl.credit_recovered)}
+                Credit given {formatMoney(pnl.credit_given)} · recovered {formatMoney(pnl.credit_recovered)}
               </span>
               <span className="label">Owner withdrawals {formatMoney(pnl.withdrawals)}</span>
             </div>
@@ -134,12 +138,12 @@ export function Reports(): JSX.Element {
 
       <div className="card stack" style={{ gap: 0 }}>
         <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>
-          {group === 'day' ? 'Daily' : group === 'week' ? 'Weekly' : 'Monthly'} Hisaab
+          {group === 'day' ? 'Daily' : group === 'week' ? 'Weekly' : 'Monthly'} Summary
         </span>
         {periods.map((p) => (
           <div className="row" key={p.period}>
             <span style={{ flex: 1, fontWeight: 600 }}>{p.period}</span>
-            <span className="label" style={{ width: 80, textAlign: 'right' }}>{p.bills} bill</span>
+            <span className="label" style={{ width: 80, textAlign: 'right' }}>{p.bills} bills</span>
             <span className="money-md" style={{ width: 140, textAlign: 'right' }}>{formatMoney(p.sales)}</span>
             <span className="money-md" style={{ width: 130, textAlign: 'right', color: p.profit < 0 ? 'var(--red-600)' : 'var(--green-600)' }}>
               {formatMoney(p.profit)}

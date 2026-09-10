@@ -19,6 +19,11 @@ function num(v: unknown): number {
  */
 export function profitAndLoss(r: Range): {
   goods_margin: number
+  /** The handset share of goods_margin, and the rest of the shop's. */
+  mobile_margin: number
+  mobile_sales: number
+  other_margin: number
+  other_sales: number
   service_margin: number
   expenses: number
   withdrawals: number
@@ -42,6 +47,21 @@ export function profitAndLoss(r: Range): {
   const bill_count = num(
     db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE status='final' AND date(at,'localtime') BETWEEN ? AND ?").get(...p)
   )
+  // Handsets, split out of the goods figure. The bottom line still counts them:
+  // a profit and loss that quietly omitted a whole department would be wrong.
+  // This is a breakdown, so the owner can see which half earned the money.
+  const mobile = db
+    .prepare(
+      `SELECT COALESCE(SUM(it.line_total),0) AS sales, COALESCE(SUM(it.line_profit),0) AS margin
+         FROM invoice_items it
+         JOIN invoices i ON i.id = it.invoice_id
+        WHERE i.status='final' AND it.handset_unit_id IS NOT NULL
+          AND date(i.at,'localtime') BETWEEN ? AND ?`
+    )
+    .get(...p) as unknown as { sales: number; margin: number }
+  const mobile_margin = Number(mobile?.margin ?? 0)
+  const mobile_sales = Number(mobile?.sales ?? 0)
+
   const service_margin = num(
     db.prepare("SELECT COALESCE(SUM(margin),0) AS n FROM service_txns WHERE date(at,'localtime') BETWEEN ? AND ?").get(...p)
   )
@@ -79,6 +99,10 @@ export function profitAndLoss(r: Range): {
   const outstanding = num(db.prepare("SELECT COALESCE(SUM(balance),0) AS n FROM receivables WHERE status='open'").get())
   return {
     goods_margin,
+    mobile_margin,
+    mobile_sales,
+    other_margin: goods_margin - mobile_margin,
+    other_sales: sales_total - mobile_sales,
     service_margin,
     expenses,
     withdrawals,

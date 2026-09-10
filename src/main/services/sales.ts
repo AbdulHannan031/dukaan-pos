@@ -359,14 +359,55 @@ export function recentInvoices(limit = 20): InvoiceSummary[] {
     .all(limit) as unknown as InvoiceSummary[]
 }
 
-/** Today's takings, for the home screen. */
-export function todaySummary(): { count: number; sales: number; profit: number } {
-  const row = getDb()
+export interface TodaySummary {
+  count: number
+  sales: number
+  profit: number
+  /** Handsets, kept apart from the rest of the counter. */
+  mobile_count: number
+  mobile_sales: number
+  mobile_profit: number
+  /** Everything that is not a handset. */
+  shop_sales: number
+  shop_profit: number
+}
+
+/**
+ * Today's takings, with handsets separated out.
+ *
+ * One phone can carry more margin than a week of accessories, so a single
+ * profit figure tells the owner nothing: a good day for chargers and cables
+ * disappears next to one Redmi, and a day with no phones looks like a collapse.
+ * They are counted apart so each can be read on its own.
+ */
+export function todaySummary(): TodaySummary {
+  const db = getDb()
+  const row = db
     .prepare(
       `SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS sales, COALESCE(SUM(profit),0) AS profit
          FROM invoices
         WHERE status = 'final' AND date(at, 'localtime') = date('now','localtime')`
     )
     .get() as unknown as { count: number; sales: number; profit: number }
-  return row
+
+  // A line is a handset when it points at a tracked unit, which is also what
+  // makes its cost the actual price paid for that set rather than an average.
+  const m = db
+    .prepare(
+      `SELECT COUNT(*) AS mobile_count,
+              COALESCE(SUM(it.line_total),0) AS mobile_sales,
+              COALESCE(SUM(it.line_profit),0) AS mobile_profit
+         FROM invoice_items it
+         JOIN invoices i ON i.id = it.invoice_id
+        WHERE i.status = 'final' AND it.handset_unit_id IS NOT NULL
+          AND date(i.at, 'localtime') = date('now','localtime')`
+    )
+    .get() as unknown as { mobile_count: number; mobile_sales: number; mobile_profit: number }
+
+  return {
+    ...row,
+    ...m,
+    shop_sales: row.sales - m.mobile_sales,
+    shop_profit: row.profit - m.mobile_profit
+  }
 }

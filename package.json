@@ -1,6 +1,6 @@
 {
   "name": "dukaan-pos",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Offline point of sale for a mobile accessories and PCO shop",
   "main": "./out/main/index.js",
   "author": "Dukaan POS",

@@ -1,9 +1,10 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Check, Plus, Search, ShieldCheck, ShieldX, Smartphone, TriangleAlert } from 'lucide-react'
+import { Check, Pencil, Plus, Search, ShieldCheck, ShieldX, Smartphone, TriangleAlert } from 'lucide-react'
 import { api, canManageInventory, type AccountRow, type Handset, type SessionUser } from '../lib/api'
 import { formatMoney, parseMoney } from '../lib/money'
 
 const BLANK = {
+  id: undefined as number | undefined,
   model: '',
   imei1: '',
   imei2: '',
@@ -43,6 +44,7 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
     try {
       setError('')
       const handset = {
+        id: form.id,
         model: form.model.trim(),
         imei1: form.imei1.trim(),
         imei2: form.imei2.trim() || null,
@@ -54,7 +56,7 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
         sale_price: parseMoney(form.sale)
       }
       if (form.buying) {
-        if (!accountId) throw new Error('Account chunein')
+        if (!accountId) throw new Error('Choose an account first.')
         await api.buyHandset(
           {
             handset,
@@ -75,6 +77,28 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
     } catch (e) {
       setError((e as Error).message)
     }
+  }
+
+  /**
+   * Editing is offered while a set is still in stock. Once it is sold its cost
+   * is baked into a bill's profit and into the day's takings, so changing it
+   * would quietly rewrite figures the shop has already counted and reported.
+   */
+  function edit(h: Handset): void {
+    setError('')
+    setForm({
+      id: h.id,
+      model: h.model,
+      imei1: h.imei1,
+      imei2: h.imei2 ?? '',
+      variant: h.variant ?? '',
+      colour: h.colour ?? '',
+      condition: h.condition,
+      pta: h.pta_approved === 1,
+      // Stored as paisa; the form works in rupees.
+      cost: String(h.cost / 100),
+      sale: String(h.sale_price / 100)
+    })
   }
 
   return (
@@ -104,10 +128,10 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
 
       <div className="chip-row">
         {[
-          { k: 'in_stock', l: 'Stock mein' },
+          { k: 'in_stock', l: 'In stock' },
           { k: 'sold', l: 'Sold' },
           { k: 'on_installment', l: 'On installments' },
-          { k: 'all', l: 'Sab' }
+          { k: 'all', l: 'All' }
         ].map((f) => (
           <button key={f.k} type="button" className={`chip${statusFilter === f.k ? ' on' : ''}`} onClick={() => setStatusFilter(f.k)}>
             {f.l}
@@ -129,9 +153,20 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
               {h.pta_approved ? <ShieldCheck size={14} style={{ verticalAlign: -2 }} /> : <ShieldX size={14} style={{ verticalAlign: -2 }} />}
               {' '}{h.pta_approved ? 'PTA' : 'Non-PTA'}
             </span>
-            <span className="badge-kind">{h.condition === 'new' ? 'Naya' : h.condition === 'used' ? 'Used' : 'Open box'}</span>
+            <span className="badge-kind">{h.condition === 'new' ? 'New' : h.condition === 'used' ? 'Used' : 'Open box'}</span>
             <span className="label" style={{ width: 110, textAlign: 'right' }}>Cost {formatMoney(h.cost)}</span>
             <span className="money-md" style={{ width: 120, textAlign: 'right' }}>{formatMoney(h.sale_price)}</span>
+            {canEdit ? (
+              h.status === 'in_stock' ? (
+                <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} onClick={() => edit(h)}>
+                  <Pencil size={18} /> Edit
+                </button>
+              ) : (
+                <span className="label" style={{ width: 92, textAlign: 'right' }} title="A set that has been sold cannot be changed: its cost is already counted in a bill's profit.">
+                  {h.status === 'sold' ? 'Sold' : 'On plan'}
+                </span>
+              )
+            ) : null}
           </div>
         ))}
         {items.length === 0 ? <div className="label" style={{ padding: 'var(--s-6)' }}>No handsets found</div> : null}
@@ -140,7 +175,7 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
       {form ? (
         <div className="scrim" role="dialog" aria-modal="true">
           <div className="modal stack" style={{ width: 760, gap: 'var(--s-3)' }}>
-            <span className="title">{form.buying ? 'Buy Handset from Customer' : 'New Handset'}</span>
+            <span className="title">{form.buying ? 'Buy Handset from Customer' : form.id ? 'Edit Handset' : 'New Handset'}</span>
 
             <div className="money-grid" style={{ gridTemplateColumns: '2fr 1fr' }}>
               <div className="field">
@@ -172,7 +207,7 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
               <label>Condition and PTA</label>
               <div className="chip-row">
                 {[
-                  { k: 'new', l: 'Naya' },
+                  { k: 'new', l: 'New' },
                   { k: 'used', l: 'Used' },
                   { k: 'open_box', l: 'Open box' }
                 ].map((c) => (

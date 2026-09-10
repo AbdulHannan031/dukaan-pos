@@ -139,7 +139,18 @@ export const api = {
   heldBills: () =>
     unwrap(window.api.sales.held()) as Promise<{ id: number; label: string; payload: string; created_at: string }[]>,
   releaseHeld: (id: number) => unwrap(window.api.sales.release(id)),
-  todaySummary: () => unwrap(window.api.sales.today()),
+  todaySummary: () =>
+    unwrap(window.api.sales.today()) as Promise<{
+      count: number
+      sales: number
+      profit: number
+      // Handsets are counted apart from the rest of the counter.
+      mobile_count: number
+      mobile_sales: number
+      mobile_profit: number
+      shop_sales: number
+      shop_profit: number
+    }>,
   salesHistory: (search?: string) => unwrap(window.api.sales.history(search)) as Promise<HistoryRow[]>,
   invoiceDetail: (id: number) => unwrap(window.api.sales.detail(id)) as Promise<InvoiceDetail>,
   employeeLedger: (id: number) => unwrap(window.api.payroll.ledger(id)),
@@ -287,7 +298,7 @@ export interface Handset {
   imei2: string | null
   variant: string | null
   colour: string | null
-  condition: string
+  condition: 'new' | 'used' | 'open_box'
   pta_approved: number
   box_included: number
   cost: number
@@ -339,6 +350,11 @@ export interface PayrollLine {
 
 export interface Pnl {
   goods_margin: number
+  /** The handset share of goods_margin, and the rest of the shop's. */
+  mobile_margin: number
+  mobile_sales: number
+  other_margin: number
+  other_sales: number
   service_margin: number
   expenses: number
   withdrawals: number

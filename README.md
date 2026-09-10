@@ -9,7 +9,7 @@ by IMEI, udhaar and monthly instalments, EasyPaisa and JazzCash cash-out, staff 
 expenses. It runs fully offline on Windows and macOS. No internet, no GST, no monthly fee.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2563eb)](#download)
-[![Release](https://img.shields.io/badge/release-v0.3.6-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.3.7-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-6366f1)](LICENSE)
 [![Offline](https://img.shields.io/badge/works-100%25%20offline-0f172a)](#why-it-runs-offline)
 
@@ -44,11 +44,11 @@ and works without an internet connection because bazaar internet cannot be relie
 
 | Platform | File | |
 |---|---|---|
-| **Windows 10 / 11** | [Dukaan-POS-Setup-0.3.6.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.3.6.exe) | Installer, recommended |
-| **Windows (portable)** | [Dukaan-POS-Portable-0.3.6.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.3.6.zip) | Unzip and run, no install |
-| **macOS (Apple Silicon)** | [Dukaan-POS-0.3.6-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.6-arm64.dmg) | M1, M2, M3, M4 |
-| **macOS (Intel)** | [Dukaan-POS-0.3.6-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.6-x64.dmg) | |
-| **Service Console** | [Dukaan-Service-Console-Setup-0.3.6.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.3.6.exe) | Support tool, [see below](#service-console) |
+| **Windows 10 / 11** | [Dukaan-POS-Setup-0.3.7.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.3.7.exe) | Installer, recommended |
+| **Windows (portable)** | [Dukaan-POS-Portable-0.3.7.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.3.7.zip) | Unzip and run, no install |
+| **macOS (Apple Silicon)** | [Dukaan-POS-0.3.7-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.7-arm64.dmg) | M1, M2, M3, M4 |
+| **macOS (Intel)** | [Dukaan-POS-0.3.7-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.7-x64.dmg) | |
+| **Service Console** | [Dukaan-Service-Console-Setup-0.3.7.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.3.7.exe) | Support tool, [see below](#service-console) |
 
 All releases: **[github.com/AbdulHannan031/dukaan-pos/releases](https://github.com/AbdulHannan031/dukaan-pos/releases)**
 
@@ -118,6 +118,15 @@ Phones are not a stock quantity. Each set is recorded on its own with its IMEI, 
 condition and the price actually paid for it, so profit per handset is exact rather than
 averaged across a batch. The shop can also buy used sets from walk-in customers, which creates
 the handset record and pays cash out of the drawer in one step.
+
+Handsets are also counted apart from the rest of the counter. One phone can carry more margin
+than a week of accessories, so a single figure tells the owner nothing: a good day for chargers
+and cables disappears next to one Redmi, and a day with no phones looks like a collapse. The
+dashboard gives mobile sets their own tile, and the profit and loss splits them from everything
+else.
+
+A set can be corrected while it is still in stock. Once it is sold its cost is already counted
+in a bill's profit, so it is locked rather than allowed to rewrite figures the shop has seen.
 
 ### Udhaar and instalments
 

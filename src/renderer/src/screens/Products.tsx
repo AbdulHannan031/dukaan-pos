@@ -23,6 +23,7 @@ export function Products({ user, shopName }: { user: SessionUser; shopName: stri
   const [items, setItems] = useState<Product[]>([])
   const [categories, setCategories] = useState<{ id: number; name: string }[]>([])
   const [search, setSearch] = useState('')
+  const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'out'>('all')
   const [form, setForm] = useState<typeof BLANK | null>(null)
   const [stockFor, setStockFor] = useState<Product | null>(null)
   const [labelFor, setLabelFor] = useState<Product | null>(null)
@@ -80,6 +81,13 @@ export function Products({ user, shopName }: { user: SessionUser; shopName: stri
     reload()
   }
 
+  const shown =
+    stockFilter === 'in'
+      ? items.filter((p) => p.qty > 0)
+      : stockFilter === 'out'
+        ? items.filter((p) => p.qty <= 0)
+        : items
+
   return (
     <div className="stack-lg">
       {owner && value ? (
@@ -123,8 +131,25 @@ export function Products({ user, shopName }: { user: SessionUser; shopName: stri
         ) : null}
       </div>
 
+      <div className="chip-row">
+        {([
+          { k: 'all', l: 'All items', n: items.length },
+          { k: 'in', l: 'Available', n: items.filter((p) => p.qty > 0).length },
+          { k: 'out', l: 'Out of stock', n: items.filter((p) => p.qty <= 0).length }
+        ] as const).map((f) => (
+          <button
+            key={f.k}
+            type="button"
+            className={`chip${stockFilter === f.k ? ' on' : ''}`}
+            onClick={() => setStockFilter(f.k)}
+          >
+            {f.l} <span className="label" style={{ marginLeft: 6 }}>{f.n}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="card stack" style={{ gap: 0 }}>
-        {items.map((p) => (
+        {shown.map((p) => (
           <div className="row" key={p.id}>
             <span style={{ flex: 1 }}>
               <span style={{ fontWeight: 600, display: 'block' }}>{p.name}</span>
@@ -201,7 +226,15 @@ export function Products({ user, shopName }: { user: SessionUser; shopName: stri
             ) : null}
           </div>
         ))}
-        {items.length === 0 ? <div className="label" style={{ padding: 'var(--s-6)' }}>No items yet</div> : null}
+        {shown.length === 0 ? (
+          <div className="label" style={{ padding: 'var(--s-6)' }}>
+            {items.length === 0
+              ? 'No items yet'
+              : stockFilter === 'out'
+                ? 'Nothing is out of stock'
+                : 'No items match this filter'}
+          </div>
+        ) : null}
       </div>
 
       {form ? (
