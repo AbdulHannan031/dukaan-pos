@@ -358,3 +358,145 @@ export function creditExposure(): {
     .all() as unknown as { name: string; given: number; outstanding: number }[]
   return { total, overdue90, written_off, by_user }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Debts that did not come from a bill                                       */
+/* ------------------------------------------------------------------------ */
+
+export type DebtKind = 'lent_cash' | 'lent_goods' | 'legacy'
+
+export interface ManualDebtInput {
+  customer_id: number
+  kind: DebtKind
+  /** What it is for, in the shopkeeper's own words. Required: a bare amount
+      with no reason is the thing nobody can settle an argument with later. */
+  note: string
+  principal: number
+  /** Interest already agreed on an old plan. */
+  markup?: number
+  /** The real date this started, which for an old debt is long past. */
+  opened_at: string
+  /** What has already come in before today, outside this software. */
+  already_paid?: number
+  /** Cash lending only: the drawer or wallet the money physically left. */
+  account_id?: number | null
+  /** An old instalment plan, rebuilt on its real dates. */
+  plan?: { months: number; due_day: number; start_date: string }
+}
+
+/**
+ * Opens a debt that no bill created.
+ *
+ * Money already paid is written straight onto the receivable and its dues
+ * rather than recorded as payments. Those rupees arrived before this software
+ * existed, or outside it; inventing account movements for them would put cash
+ * into a drawer that never received it and break every day-close since.
+ */
+export function openManualDebt(
+  input: ManualDebtInput,
+  userId: number
+): { receivable_id: number; plan_id: number | null } {
+  const db = getDb()
+  if (!input.note.trim()) throw new Error('Write what this is for.')
+  if (input.principal <= 0) throw new Error('Enter the amount.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.opened_at)) throw new Error('Pick the date it started.')
+  if (input.kind === 'lent_cash' && !input.account_id) {
+    throw new Error('Choose which drawer or wallet the money came out of.')
+  }
+
+  return tx(() => {
+    const markup = Math.max(input.markup ?? 0, 0)
+    const total = input.principal + markup
+    const paid = Math.min(Math.max(input.already_paid ?? 0, 0), total)
+    const balance = total - paid
+
+    const info = db
+      .prepare(
+        `INSERT INTO receivables
+           (customer_id, given_by_user_id, origin_invoice_id, principal, markup, total_due,
+            paid_amount, balance, mode, status, kind, note, opened_at)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.customer_id,
+        userId,
+        input.principal,
+        markup,
+        total,
+        paid,
+        balance,
+        input.plan ? 'scheduled' : 'open',
+        balance <= 0 ? 'settled' : 'open',
+        input.kind,
+        input.note.trim(),
+        `${input.opened_at}T12:00:00.000Z`
+      )
+    const receivableId = Number(info.lastInsertRowid)
+
+    // Lending cash is the one kind where money actually moves today: it leaves
+    // the drawer. Goods lent and old plans move nothing — the first was never
+    // stock, the second happened before any of these accounts existed.
+    if (input.kind === 'lent_cash' && input.account_id) {
+      // Only the balance moves. Lending is not an expense: the money is owed
+      // back, so writing it to expenses would knock it off the month's profit
+      // for something the shop still owns. The receivable is the record.
+      db.prepare('UPDATE accounts SET current_balance = current_balance - ? WHERE id = ?').run(
+        input.principal,
+        input.account_id
+      )
+    }
+
+    let planId: number | null = null
+    if (input.plan) {
+      const { months, due_day, start_date } = input.plan
+      if (months < 1) throw new Error('How many months?')
+      const monthly = Math.ceil(total / months)
+      const p = db
+        .prepare(
+          `INSERT INTO repayment_plans
+             (receivable_id, months, monthly_amount, down_payment, start_date, due_day,
+              late_fee_type, late_fee_amount, created_from_balance, status, created_at)
+           VALUES (?, ?, ?, 0, ?, ?, 'none', 0, ?, ?, ?)`
+        )
+        .run(
+          receivableId,
+          months,
+          monthly,
+          start_date,
+          due_day,
+          total,
+          balance <= 0 ? 'completed' : 'active',
+          new Date().toISOString()
+        )
+      planId = Number(p.lastInsertRowid)
+
+      // The months are laid out on their real dates, then what has already been
+      // paid is walked down them in order. A customer nine months into a plan
+      // arrives nine months in, with those months ruled through on the slip.
+      let left = total
+      let settle = paid
+      const start = new Date(start_date)
+      for (let i = 0; i < months; i++) {
+        const due = new Date(start.getFullYear(), start.getMonth() + i, due_day)
+        const amount = Math.min(monthly, left)
+        left -= amount
+        const against = Math.min(settle, amount)
+        settle -= against
+        db.prepare(
+          `INSERT INTO repayment_dues (plan_id, seq, due_date, amount, paid_amount, status)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          planId,
+          i + 1,
+          due.toISOString().slice(0, 10),
+          amount,
+          against,
+          against >= amount ? 'paid' : against > 0 ? 'partial' : 'pending'
+        )
+      }
+    }
+
+    db.prepare('UPDATE customers SET balance = balance + ? WHERE id = ?').run(balance, input.customer_id)
+    return { receivable_id: receivableId, plan_id: planId }
+  })
+}

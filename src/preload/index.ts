@@ -100,6 +100,8 @@ const api = {
     promise: (input: unknown, userId: number) => invoke<void>('credit:promise', { input, userId }),
     followUp: (input: unknown, userId: number) => invoke<void>('credit:followUp', { input, userId }),
     writeOff: (input: unknown, userId: number) => invoke<void>('credit:writeOff', { input, userId }),
+    openManual: (input: unknown, userId: number) =>
+      invoke<{ receivable_id: number; plan_id: number | null }>('credit:openManual', { input, userId }),
     exposure: () => invoke<unknown>('credit:exposure')
   },
   handset: {
@@ -133,6 +135,7 @@ const api = {
     byCashier: (r: unknown) => invoke<unknown[]>('report:byCashier', r),
     services: (r: unknown) => invoke<unknown[]>('report:services', r),
     byPeriod: (r: unknown) => invoke<unknown[]>('report:byPeriod', r),
+    mobile: (r: unknown) => invoke<unknown[]>('report:mobile', r),
     productByPeriod: (r: unknown) => invoke<unknown[]>('report:productByPeriod', r),
     loss: (r: unknown) => invoke<unknown[]>('report:loss', r),
     lowStock: () => invoke<unknown[]>('report:lowStock'),

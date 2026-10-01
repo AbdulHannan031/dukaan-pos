@@ -10,6 +10,8 @@ import { PrintPreview } from '../components/PrintPreview'
 import { PaymentReceipt, type PaymentReceiptData } from '../components/PaymentReceipt'
 import { formatMoney, parseMoney } from '../lib/money'
 import { AskDialog } from '../components/AskDialog'
+import { ManualDebtDialog } from '../components/ManualDebtDialog'
+import { canManageInventory } from '../lib/api'
 
 /** The escalation ladder. Thresholds live in settings; these are the defaults. */
 function stage(days: number): { label: string; tone: 'ok' | 'warn' | 'bad' } {
@@ -33,6 +35,7 @@ export function Credit({
   const [detail, setDetail] = useState<CreditDetail | null>(null)
   const [accounts, setAccounts] = useState<AccountRow[]>([])
   const [error, setError] = useState('')
+  const [lending, setLending] = useState(false)
 
   // Action forms
   const [payAmount, setPayAmount] = useState('')
@@ -102,8 +105,19 @@ export function Credit({
 
       {error ? <div className="error-bar" role="alert"><TriangleAlert size={20} /> {error}</div> : null}
 
+      {lending ? (
+        <ManualDebtDialog user={user} onClose={() => setLending(false)} onSaved={reload} />
+      ) : null}
+
       <div className="card stack" style={{ gap: 0 }}>
-        <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>Outstanding Credit</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-3)', paddingBottom: 'var(--s-3)' }}>
+          <span className="title" style={{ flex: 1 }}>Outstanding Credit</span>
+          {canManageInventory(user) ? (
+            <button type="button" className="btn btn-primary" onClick={() => setLending(true)}>
+              <HandCoins size={20} /> Lend / Old Debt
+            </button>
+          ) : null}
+        </div>
         {rows.filter((r) => (onlyScheduled ? r.mode === 'scheduled' : true)).map((r) => {
           const st = stage(r.overdue_days)
           return (

@@ -1,4 +1,5 @@
 import { getDb, tx } from '../db'
+import { MOVEMENTS, IS_MOBILE } from './movements'
 
 export interface SaleLine {
   product_id: number | null
@@ -158,10 +159,14 @@ export function recordSale(input: SaleInput, userId: number): SaleResult {
 
       if (l.handset_unit_id) {
         // The unit leaves stock by changing state, not by a quantity going down.
-        db.prepare("UPDATE handset_units SET status = 'sold', invoice_id = ? WHERE id = ?").run(
-          invoiceId,
-          l.handset_unit_id
-        )
+        //
+        // The price it actually went out at is written back onto the set. A
+        // phone is usually entered with a cost and no asking price, because the
+        // figure is argued out at the counter, and without this the Sold list
+        // showed every set as zero.
+        db.prepare(
+          "UPDATE handset_units SET status = 'sold', invoice_id = ?, sale_price = ? WHERE id = ?"
+        ).run(invoiceId, l.unit_price, l.handset_unit_id)
       }
 
       if (l.product_id) {
@@ -382,32 +387,42 @@ export interface TodaySummary {
  */
 export function todaySummary(): TodaySummary {
   const db = getDb()
-  const row = db
+  // Bills are counted from the invoices themselves; money is counted from the
+  // movements, so a refund given today lands on today rather than on the day
+  // the goods were originally sold.
+  const bills = db
     .prepare(
-      `SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS sales, COALESCE(SUM(profit),0) AS profit
-         FROM invoices
+      `SELECT COUNT(*) AS count FROM invoices
         WHERE status = 'final' AND date(at, 'localtime') = date('now','localtime')`
     )
-    .get() as unknown as { count: number; sales: number; profit: number }
+    .get() as unknown as { count: number }
 
-  // A line is a handset when it points at a tracked unit, which is also what
-  // makes its cost the actual price paid for that set rather than an average.
   const m = db
     .prepare(
-      `SELECT COUNT(*) AS mobile_count,
-              COALESCE(SUM(it.line_total),0) AS mobile_sales,
-              COALESCE(SUM(it.line_profit),0) AS mobile_profit
-         FROM invoice_items it
-         JOIN invoices i ON i.id = it.invoice_id
-        WHERE i.status = 'final' AND it.handset_unit_id IS NOT NULL
-          AND date(i.at, 'localtime') = date('now','localtime')`
+      `SELECT COALESCE(SUM(sales),0)  AS sales,
+              COALESCE(SUM(profit),0) AS profit,
+              COALESCE(SUM(CASE WHEN ${IS_MOBILE} THEN sales  ELSE 0 END),0) AS mobile_sales,
+              COALESCE(SUM(CASE WHEN ${IS_MOBILE} THEN profit ELSE 0 END),0) AS mobile_profit,
+              COALESCE(SUM(CASE WHEN ${IS_MOBILE} THEN qty    ELSE 0 END),0) AS mobile_count
+         FROM (${MOVEMENTS})
+        WHERE date(at, 'localtime') = date('now','localtime')`
     )
-    .get() as unknown as { mobile_count: number; mobile_sales: number; mobile_profit: number }
+    .get() as unknown as {
+      sales: number
+      profit: number
+      mobile_sales: number
+      mobile_profit: number
+      mobile_count: number
+    }
 
   return {
-    ...row,
-    ...m,
-    shop_sales: row.sales - m.mobile_sales,
-    shop_profit: row.profit - m.mobile_profit
+    count: bills.count,
+    sales: m.sales,
+    profit: m.profit,
+    mobile_count: m.mobile_count,
+    mobile_sales: m.mobile_sales,
+    mobile_profit: m.mobile_profit,
+    shop_sales: m.sales - m.mobile_sales,
+    shop_profit: m.profit - m.mobile_profit
   }
 }

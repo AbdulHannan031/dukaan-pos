@@ -9,7 +9,7 @@ by IMEI, udhaar and monthly instalments, EasyPaisa and JazzCash cash-out, staff 
 expenses. It runs fully offline on Windows and macOS. No internet, no GST, no monthly fee.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2563eb)](#download)
-[![Release](https://img.shields.io/badge/release-v0.3.7-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.4.0-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-6366f1)](LICENSE)
 [![Offline](https://img.shields.io/badge/works-100%25%20offline-0f172a)](#why-it-runs-offline)
 
@@ -44,11 +44,11 @@ and works without an internet connection because bazaar internet cannot be relie
 
 | Platform | File | |
 |---|---|---|
-| **Windows 10 / 11** | [Dukaan-POS-Setup-0.3.7.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.3.7.exe) | Installer, recommended |
-| **Windows (portable)** | [Dukaan-POS-Portable-0.3.7.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.3.7.zip) | Unzip and run, no install |
-| **macOS (Apple Silicon)** | [Dukaan-POS-0.3.7-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.7-arm64.dmg) | M1, M2, M3, M4 |
-| **macOS (Intel)** | [Dukaan-POS-0.3.7-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.3.7-x64.dmg) | |
-| **Service Console** | [Dukaan-Service-Console-Setup-0.3.7.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.3.7.exe) | Support tool, [see below](#service-console) |
+| **Windows 10 / 11** | [Dukaan-POS-Setup-0.4.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.4.0.exe) | Installer, recommended |
+| **Windows (portable)** | [Dukaan-POS-Portable-0.4.0.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.4.0.zip) | Unzip and run, no install |
+| **macOS (Apple Silicon)** | [Dukaan-POS-0.4.0-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.0-arm64.dmg) | M1, M2, M3, M4 |
+| **macOS (Intel)** | [Dukaan-POS-0.4.0-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.0-x64.dmg) | |
+| **Service Console** | [Dukaan-Service-Console-Setup-0.4.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.4.0.exe) | Support tool, [see below](#service-console) |
 
 All releases: **[github.com/AbdulHannan031/dukaan-pos/releases](https://github.com/AbdulHannan031/dukaan-pos/releases)**
 
@@ -135,6 +135,17 @@ schedule is attached to it. A customer can pay later in full, or ask to convert 
 into monthly payments at any point. Both record what the debt was for, and the original receipt
 stays attached to it.
 
+Not every debt comes from a bill. A shop lends cash, and lends things that were never stock at
+all: a charger off the owner's own desk, a fan, a tool. Both are recorded against the customer,
+and lending cash takes it out of the drawer without touching profit, because the money is owed
+back rather than spent.
+
+A plan that began before the software was installed can be entered on its real dates, with the
+amount already paid. A customer three months into a six month plan arrives three months in, with
+those months ruled off. Money paid before the software existed is written onto the debt rather
+than recorded as payments: inventing drawer movements for cash that never passed through these
+accounts would break every day close since.
+
 The instalments screen is a collection list rather than a table. It shows who is overdue, who is
 due this week, how much there is to collect today, and puts a one tap **Collect** button on
 every row.
@@ -181,6 +192,12 @@ Daily, weekly, monthly and date range reporting, down to individual products. Li
 cost appear in red. Cost and profit figures are visible to the owner and to nobody else, so a
 cashier signed into the same machine sees a smaller application.
 
+Mobile sets and everything else can be read entirely apart. A switch at the top of the reports
+drives the period summary, the product breakdown and the top sellers, and there is a separate
+list of every handset sold: model, IMEI, cost, what it went out at, profit and who bought it. A
+phone is not a product line, so the mobile report is a list of sets rather than a total by
+model.
+
 <img src="docs/screenshots/10-reports.png" alt="Reports" width="900">
 
 ### Day close
@@ -194,6 +211,11 @@ against what was counted and names the difference.
 
 Find the bill by number or by scanning the receipt, then return or exchange lines from it. Stock,
 cash and profit all reverse together.
+
+A return is counted on the day it comes back, not on the day the goods went out. The bill is left
+exactly as it was issued. Writing the refund back onto the original bill moved money backwards in
+time: goods sold on the 23rd and returned on the 25th made the 23rd's takings shrink two days
+later, so a day that had been counted and closed no longer matched its own report.
 
 <img src="docs/screenshots/14-returns.png" alt="Return and exchange" width="900">
 
@@ -352,6 +374,9 @@ npm run e2e:license     # licensing and activation
 npm run e2e:trial       # activating during the trial period
 npm run e2e:service     # service console
 
+node scripts/verify-reports-split.mjs    # returns dated right, mobile read apart
+node scripts/verify-manual-debt.mjs      # lending, and plans carried over from before
+node scripts/verify-mobile-split.mjs     # handsets counted apart from the counter
 node scripts/verify-page-mode.mjs        # how a page is described to each printer
 node scripts/verify-receipt-settings.mjs # what prints on the slip, and where
 node scripts/verify-test-print.mjs       # the printer diagnostics

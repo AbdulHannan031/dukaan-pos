@@ -71,7 +71,7 @@ export interface ReturnResult {
  */
 export function recordReturn(input: ReturnInput, userId: number): ReturnResult {
   const db = getDb()
-  if (input.lines.length === 0) throw new Error('Kya wapis ho raha hai?')
+  if (input.lines.length === 0) throw new Error('Nothing selected to return.')
 
   return tx(() => {
     const now = new Date().toISOString()
@@ -94,10 +94,10 @@ export function recordReturn(input: ReturnInput, userId: number): ReturnResult {
             cost_snapshot: number
           }
         | undefined
-      if (!item) throw new Error('Bill ki line nahi mili')
+      if (!item) throw new Error('That line is not on this bill.')
 
       const left = item.qty - item.returned_qty
-      if (l.qty <= 0 || l.qty > left) throw new Error(`${item.name_snapshot}: sirf ${left} wapis ho sakte hain`)
+      if (l.qty <= 0 || l.qty > left) throw new Error(`${item.name_snapshot}: only ${left} can be returned.`)
 
       const lineTotal = l.qty * item.unit_price
       refund += lineTotal
@@ -151,17 +151,18 @@ export function recordReturn(input: ReturnInput, userId: number): ReturnResult {
         db.prepare(
           `INSERT INTO stock_movements (product_id, type, qty_delta, ref_type, ref_id, reason, user_id, at)
            VALUES (?, 'return', ?, 'return', ?, ?, ?, ?)`
-        ).run(p.item.product_id, p.qty, returnId, input.reason ?? 'Wapsi', userId, now)
+        ).run(p.item.product_id, p.qty, returnId, input.reason ?? 'Return', userId, now)
       }
     }
 
-    // The original bill's totals are corrected, so a reprint and every report
-    // show what the shop actually kept.
-    db.prepare('UPDATE invoices SET total = total - ?, profit = profit - ? WHERE id = ?').run(
-      refund,
-      profitBack,
-      input.invoice_id
-    )
+    // The bill is left exactly as it was issued.
+    //
+    // Rewriting it moved the money backwards in time: goods sold on the 23rd
+    // and brought back on the 25th made the 23rd's takings shrink days later,
+    // so a day that had been closed and counted no longer matched its own
+    // report. The return is its own dated event, and every report subtracts it
+    // on the day it happened. `returned_qty` above still guards against the
+    // same item coming back twice.
     // The refund leaves the account it is paid from.
     db.prepare('UPDATE accounts SET current_balance = current_balance - ? WHERE id = ?').run(refund, input.account_id)
 

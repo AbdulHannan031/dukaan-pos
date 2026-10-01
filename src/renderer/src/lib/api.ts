@@ -189,6 +189,11 @@ export const api = {
   addPromise: (input: unknown, userId: number) => unwrap(window.api.credit.promise(input, userId)),
   addFollowUp: (input: unknown, userId: number) => unwrap(window.api.credit.followUp(input, userId)),
   writeOffCredit: (input: unknown, userId: number) => unwrap(window.api.credit.writeOff(input, userId)),
+  openManualDebt: (input: ManualDebt, userId: number) =>
+    unwrap(window.api.credit.openManual(input, userId)) as Promise<{
+      receivable_id: number
+      plan_id: number | null
+    }>,
   exposure: () => unwrap(window.api.credit.exposure()) as Promise<Exposure>,
 
   handsets: (search?: string, status?: string) => unwrap(window.api.handset.list(search, status)) as Promise<Handset[]>,
@@ -214,15 +219,17 @@ export const api = {
     unwrap(window.api.payroll.run(month, accountId, userId, days)),
 
   pnl: (r: { from: string; to: string }) => unwrap(window.api.report.pnl(r)) as Promise<Pnl>,
-  topProducts: (r: { from: string; to: string }) =>
+  topProducts: (r: { from: string; to: string; dept?: Dept }) =>
     unwrap(window.api.report.topProducts(r)) as Promise<{ name: string; qty: number; sales: number; profit: number }[]>,
   byCashier: (r: { from: string; to: string }) =>
     unwrap(window.api.report.byCashier(r)) as Promise<{ name: string; bills: number; sales: number; discount: number }[]>,
   serviceReport: (r: { from: string; to: string }) =>
     unwrap(window.api.report.services(r)) as Promise<{ kind: string; count: number; principal: number; margin: number }[]>,
-  byPeriod: (r: { from: string; to: string; group: string }) =>
+  byPeriod: (r: { from: string; to: string; group: string; dept?: Dept }) =>
     unwrap(window.api.report.byPeriod(r)) as Promise<{ period: string; bills: number; sales: number; profit: number }[]>,
-  productByPeriod: (r: { from: string; to: string; group: string; name?: string }) =>
+  mobileReport: (r: { from: string; to: string }) =>
+    unwrap(window.api.report.mobile(r)) as Promise<MobileSale[]>,
+  productByPeriod: (r: { from: string; to: string; group: string; name?: string; dept?: Dept }) =>
     unwrap(window.api.report.productByPeriod(r)) as Promise<
       { period: string; name: string; qty: number; sales: number; profit: number }[]
     >,
@@ -291,6 +298,35 @@ export interface Exposure {
   by_user: { name: string; given: number; outstanding: number }[]
 }
 
+/** A debt that no bill created: money or goods lent, or a plan from before. */
+export interface ManualDebt {
+  customer_id: number
+  kind: 'lent_cash' | 'lent_goods' | 'legacy'
+  note: string
+  principal: number
+  markup?: number
+  opened_at: string
+  already_paid?: number
+  account_id?: number | null
+  plan?: { months: number; due_day: number; start_date: string }
+}
+
+/** Which half of the shop a report is about. */
+export type Dept = 'all' | 'mobile' | 'other'
+
+/** One handset that went out, as the mobile report lists it. */
+export interface MobileSale {
+  model: string
+  imei: string
+  condition: string
+  sold_at: string
+  cost: number
+  sold_for: number
+  profit: number
+  customer: string | null
+  status: string
+}
+
 export interface Handset {
   id: number
   model: string
@@ -350,6 +386,8 @@ export interface PayrollLine {
 
 export interface Pnl {
   goods_margin: number
+  /** Refunds given in this period, on the day they were given. */
+  returned_total: number
   /** The handset share of goods_margin, and the rest of the shop's. */
   mobile_margin: number
   mobile_sales: number

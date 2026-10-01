@@ -30,7 +30,8 @@ import { findInvoice, recordReturn, recentReturns, type ReturnInput } from '../s
 import { listCustomers, getCustomer, createCustomer, updateCustomer } from '../services/customers'
 import {
   listReceivables, customerReceivables, recordCreditPayment, schedule, reschedule,
-  addPromise, addFollowUp, writeOff, receivableDetail, creditExposure, refreshPromisesAndRatings
+  addPromise, addFollowUp, writeOff, receivableDetail, creditExposure, refreshPromisesAndRatings,
+  openManualDebt, type ManualDebtInput
 } from '../services/credit'
 import {
   listHandsets, imeiHistory, saveHandset, buyFromPublic, markSold, repossess, type HandsetInput
@@ -42,8 +43,8 @@ import {
 } from '../services/payroll'
 import {
   profitAndLoss, topProducts, byCashier, serviceBreakdown, lowStock, deadStock,
-  salesByPeriod, productByPeriod, lossMaking, backupNow, listBackups,
-  type Range, type Grouping
+  salesByPeriod, productByPeriod, lossMaking, backupNow, listBackups, mobileReport,
+  type Range, type Grouping, type Dept
 } from '../services/reports'
 import {
   listExpenseCategories, createExpenseCategory, recordExpense, listExpenses,
@@ -180,6 +181,12 @@ export function registerIpc(): void {
   handle('credit:followUp', (p: { input: Parameters<typeof addFollowUp>[0]; userId: number }) =>
     addFollowUp(p.input, p.userId)
   )
+  // Lending, and old debts that predate the software. Owner only: it creates a
+  // balance out of nothing, which is exactly what a cashier must not do.
+  handle('credit:openManual', (p: { input: ManualDebtInput; userId: number }) => {
+    assertCanManageInventory(p.userId)
+    return openManualDebt(p.input, p.userId)
+  })
   handle('credit:writeOff', (p: { input: Parameters<typeof writeOff>[0]; userId: number }) =>
     writeOff(p.input, p.userId)
   )
@@ -228,12 +235,15 @@ export function registerIpc(): void {
   handle('payroll:ledger', (p: { employeeId: number }) => employeeLedger(p.employeeId))
 
   handle('report:pnl', (p: Range) => profitAndLoss(p))
-  handle('report:topProducts', (p: Range) => topProducts(p))
+  handle('report:topProducts', (p: Range & { dept?: Dept }) => topProducts(p, 15, p.dept ?? 'all'))
   handle('report:byCashier', (p: Range) => byCashier(p))
   handle('report:services', (p: Range) => serviceBreakdown(p))
-  handle('report:byPeriod', (p: Range & { group: Grouping }) => salesByPeriod(p, p.group))
-  handle('report:productByPeriod', (p: Range & { group: Grouping; name?: string }) =>
-    productByPeriod(p, p.group, p.name)
+  handle('report:byPeriod', (p: Range & { group: Grouping; dept?: Dept }) =>
+    salesByPeriod(p, p.group, p.dept ?? 'all')
+  )
+  handle('report:mobile', (p: Range) => mobileReport(p))
+  handle('report:productByPeriod', (p: Range & { group: Grouping; name?: string; dept?: Dept }) =>
+    productByPeriod(p, p.group, p.name, p.dept ?? 'all')
   )
   handle('report:loss', (p: Range) => lossMaking(p))
   handle('report:lowStock', () => lowStock())

@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
 import { formatMoney } from '../lib/money'
-import { api, type Pnl } from '../lib/api'
+import { api, type Dept, type MobileSale, type Pnl } from '../lib/api'
 
 function monthStart(): string {
   const d = new Date()
@@ -12,6 +12,8 @@ export function Reports(): JSX.Element {
   const [from, setFrom] = useState(monthStart())
   const [to, setTo] = useState(today())
   const [group, setGroup] = useState<'day' | 'week' | 'month'>('day')
+  const [dept, setDept] = useState<Dept>('all')
+  const [mobile, setMobile] = useState<MobileSale[]>([])
   const [periods, setPeriods] = useState<{ period: string; bills: number; sales: number; profit: number }[]>([])
   const [productName, setProductName] = useState('')
   const [productRows, setProductRows] = useState<{ period: string; name: string; qty: number; sales: number; profit: number }[]>([])
@@ -28,19 +30,20 @@ export function Reports(): JSX.Element {
   useEffect(() => {
     const r = { from, to }
     api.pnl(r).then(setPnl).catch(() => setPnl(null))
-    api.topProducts(r).then(setTop).catch(() => setTop([]))
+    api.topProducts({ ...r, dept }).then(setTop).catch(() => setTop([]))
+    api.mobileReport(r).then(setMobile).catch(() => setMobile([]))
     api.byCashier(r).then(setCashiers).catch(() => setCashiers([]))
     api.serviceReport(r).then(setServices).catch(() => setServices([]))
     api.lowStock().then(setLow).catch(() => setLow([]))
     api.deadStock().then(setDead).catch(() => setDead([]))
     api.lossMaking(r).then(setLosses).catch(() => setLosses([]))
-  }, [from, to])
+  }, [from, to, dept])
 
   useEffect(() => {
-    const r = { from, to, group }
+    const r = { from, to, group, dept }
     api.byPeriod(r).then(setPeriods).catch(() => setPeriods([]))
     api.productByPeriod({ ...r, name: productName }).then(setProductRows).catch(() => setProductRows([]))
-  }, [from, to, group, productName])
+  }, [from, to, group, productName, dept])
 
   const preset = (days: number): void => {
     const d = new Date()
@@ -62,6 +65,23 @@ export function Reports(): JSX.Element {
                style={{ height: 48, border: '1px solid var(--border)', borderRadius: 'var(--r-control)', padding: '0 var(--s-3)', font: 'inherit' }} />
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
                style={{ height: 48, border: '1px solid var(--border)', borderRadius: 'var(--r-control)', padding: '0 var(--s-3)', font: 'inherit' }} />
+      </div>
+
+      <div className="chip-row">
+        {([
+          { k: 'all', l: 'Everything' },
+          { k: 'mobile', l: 'Mobile sets only' },
+          { k: 'other', l: 'Other items only' }
+        ] as const).map((d) => (
+          <button
+            key={d.k}
+            type="button"
+            className={`chip${dept === d.k ? ' on' : ''}`}
+            onClick={() => setDept(d.k)}
+          >
+            {d.l}
+          </button>
+        ))}
       </div>
 
       <div className="chip-row">
@@ -122,6 +142,14 @@ export function Reports(): JSX.Element {
                 </span>
               </div>
             ))}
+            {pnl.returned_total > 0 ? (
+              <div className="row">
+                <span style={{ flex: 1 }} className="label">
+                  Returns in this period, counted on the day they came back
+                </span>
+                <span className="label">{formatMoney(pnl.returned_total)} refunded</span>
+              </div>
+            ) : null}
             <div className="total-row">
               <span className="title">BOOKED PROFIT</span>
               <span className="money-lg">{formatMoney(pnl.booked_profit)}</span>
@@ -135,6 +163,42 @@ export function Reports(): JSX.Element {
           </div>
         </>
       ) : null}
+
+      {/* A phone is not a product line. Each set has its own IMEI, the price
+          actually paid for it and the price it actually went out at, so the
+          mobile report is a list of sets rather than a total by model. */}
+      <div className="card stack" style={{ gap: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-3)', paddingBottom: 'var(--s-3)' }}>
+          <span className="title" style={{ flex: 1 }}>Mobile Sets Sold</span>
+          <span className="label">
+            {mobile.length} {mobile.length === 1 ? 'set' : 'sets'} ·{' '}
+            {formatMoney(mobile.reduce((n, m) => n + m.sold_for, 0))} ·{' '}
+            {formatMoney(mobile.reduce((n, m) => n + m.profit, 0))} profit
+          </span>
+        </div>
+        {mobile.map((m) => (
+          <div className="row" key={`${m.imei}-${m.sold_at}`}>
+            <span style={{ flex: 1 }}>
+              <span style={{ fontWeight: 600, display: 'block' }}>{m.model}</span>
+              <span className="label mono" style={{ fontSize: 13 }}>
+                {m.imei}
+                {m.customer ? ` · ${m.customer}` : ''}
+                {m.status === 'on_installment' ? ' · on instalments' : ''}
+              </span>
+            </span>
+            <span className="label" style={{ width: 110, textAlign: 'right' }}>{m.sold_at}</span>
+            <span className="label" style={{ width: 110, textAlign: 'right' }}>Cost {formatMoney(m.cost)}</span>
+            <span className="money-md" style={{ width: 130, textAlign: 'right' }}>{formatMoney(m.sold_for)}</span>
+            <span
+              className="money-md"
+              style={{ width: 120, textAlign: 'right', color: m.profit < 0 ? 'var(--red-600)' : 'var(--green-600)' }}
+            >
+              {formatMoney(m.profit)}
+            </span>
+          </div>
+        ))}
+        {mobile.length === 0 ? <span className="label">No mobile sets sold in this period</span> : null}
+      </div>
 
       <div className="card stack" style={{ gap: 0 }}>
         <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>

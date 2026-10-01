@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 import {
-  CalendarClock, CheckCircle2, HandCoins, Phone, Printer, TriangleAlert, UserRound
+  CalendarClock, CheckCircle2, HandCoins, Phone, Plus, Printer, TriangleAlert, UserRound
 } from 'lucide-react'
-import { api, type AccountRow, type CreditDetail, type Receivable, type SessionUser } from '../lib/api'
+import {
+  api, canManageInventory, type AccountRow, type CreditDetail, type Receivable, type SessionUser
+} from '../lib/api'
+import { ManualDebtDialog } from '../components/ManualDebtDialog'
 import { SchedulePrint, type ScheduleData } from '../components/SchedulePrint'
 import { PrintPreview } from '../components/PrintPreview'
 import { PaymentReceipt, type PaymentReceiptData } from '../components/PaymentReceipt'
@@ -23,6 +26,7 @@ const daysUntil = (d: string | null): number | null =>
  * on the Credit screen, so this one stays a list of people to call.
  */
 export function Installments({ user }: { user: SessionUser }): JSX.Element {
+  const [addingOld, setAddingOld] = useState(false)
   const [rows, setRows] = useState<Receivable[]>([])
   // Every running plan by default — the salesman wants the whole book in front
   // of him, then narrows to the ones that need chasing.
@@ -188,13 +192,31 @@ export function Installments({ user }: { user: SessionUser }): JSX.Element {
       ) : null}
       {error ? <div className="error-bar" role="alert"><TriangleAlert size={20} /> {error}</div> : null}
 
-      <div className="chip-row">
-        {TABS.map((t) => (
-          <button key={t.key} type="button" className={`chip${filter === t.key ? ' on' : ''}`} onClick={() => setFilter(t.key)}>
-            {t.label}
-            <span className={`count-badge${filter === t.key ? '' : ` tone-${t.tone}`}`}>{t.count}</span>
+      {addingOld ? (
+        <ManualDebtDialog
+          user={user}
+          startOn="legacy"
+          onClose={() => setAddingOld(false)}
+          onSaved={reload}
+        />
+      ) : null}
+
+      <div style={{ display: 'flex', gap: 'var(--s-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="chip-row" style={{ flex: 1 }}>
+          {TABS.map((t) => (
+            <button key={t.key} type="button" className={`chip${filter === t.key ? ' on' : ''}`} onClick={() => setFilter(t.key)}>
+              {t.label}
+              <span className={`count-badge${filter === t.key ? '' : ` tone-${t.tone}`}`}>{t.count}</span>
+            </button>
+          ))}
+        </div>
+        {/* A plan that started before this software is entered here, where the
+            shopkeeper is already looking for it, not on another screen. */}
+        {canManageInventory(user) ? (
+          <button type="button" className="btn btn-primary" onClick={() => setAddingOld(true)}>
+            <Plus size={22} strokeWidth={2.5} /> Add an Old Plan
           </button>
-        ))}
+        ) : null}
       </div>
 
       <div className="stack">

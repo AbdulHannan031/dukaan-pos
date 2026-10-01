@@ -155,7 +155,33 @@ export function Handsets({ user }: { user: SessionUser }): JSX.Element {
             </span>
             <span className="badge-kind">{h.condition === 'new' ? 'New' : h.condition === 'used' ? 'Used' : 'Open box'}</span>
             <span className="label" style={{ width: 110, textAlign: 'right' }}>Cost {formatMoney(h.cost)}</span>
-            <span className="money-md" style={{ width: 120, textAlign: 'right' }}>{formatMoney(h.sale_price)}</span>
+            {/* A set is usually entered with a cost and no asking price, because
+                the figure is argued out at the counter. Showing Rs 0 for that
+                made every unsold phone look free; what it actually went out at
+                is written back when it sells. */}
+            {h.status === 'in_stock' ? (
+              h.sale_price > 0 ? (
+                <span className="money-md" style={{ width: 150, textAlign: 'right' }}>
+                  {formatMoney(h.sale_price)}
+                </span>
+              ) : (
+                <span className="label" style={{ width: 150, textAlign: 'right' }}>
+                  Price set at sale
+                </span>
+              )
+            ) : (
+              <span style={{ width: 150, textAlign: 'right' }}>
+                <span className="money-md" style={{ display: 'block' }}>{formatMoney(h.sale_price)}</span>
+                <span
+                  className="label"
+                  style={{ color: h.sale_price - h.cost < 0 ? 'var(--red-600)' : 'var(--green-600)' }}
+                >
+                  {h.sale_price > 0
+                    ? `${h.sale_price - h.cost < 0 ? '' : '+'}${formatMoney(h.sale_price - h.cost)}`
+                    : 'price not recorded'}
+                </span>
+              </span>
+            )}
             {canEdit ? (
               h.status === 'in_stock' ? (
                 <button type="button" className="btn btn-ghost" style={{ minHeight: 44 }} onClick={() => edit(h)}>

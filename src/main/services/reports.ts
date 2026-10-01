@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { existsSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDb } from '../db'
+import { MOVEMENTS, IS_MOBILE } from './movements'
 
 export interface Range {
   from: string // YYYY-MM-DD
@@ -19,6 +20,8 @@ function num(v: unknown): number {
  */
 export function profitAndLoss(r: Range): {
   goods_margin: number
+  /** Refunds given in this period, on the day they were given. */
+  returned_total: number
   /** The handset share of goods_margin, and the rest of the shop's. */
   mobile_margin: number
   mobile_sales: number
@@ -38,29 +41,32 @@ export function profitAndLoss(r: Range): {
   const db = getDb()
   const p = [r.from, r.to] as const
 
-  const goods_margin = num(
-    db.prepare("SELECT COALESCE(SUM(profit),0) AS n FROM invoices WHERE status='final' AND date(at,'localtime') BETWEEN ? AND ?").get(...p)
-  )
-  const sales_total = num(
-    db.prepare("SELECT COALESCE(SUM(total),0) AS n FROM invoices WHERE status='final' AND date(at,'localtime') BETWEEN ? AND ?").get(...p)
-  )
+  // Sales and margin are read from the movements, where a return is its own
+  // dated row, so refunds come off the day they were given rather than the day
+  // the goods first went out.
+  const goods = db
+    .prepare(
+      `SELECT COALESCE(SUM(sales),0)  AS sales,
+              COALESCE(SUM(profit),0) AS margin,
+              COALESCE(SUM(CASE WHEN ${IS_MOBILE} THEN sales  ELSE 0 END),0) AS mobile_sales,
+              COALESCE(SUM(CASE WHEN ${IS_MOBILE} THEN profit ELSE 0 END),0) AS mobile_margin,
+              COALESCE(SUM(CASE WHEN is_return = 1 THEN -sales ELSE 0 END),0) AS returned
+         FROM (${MOVEMENTS}) WHERE date(at,'localtime') BETWEEN ? AND ?`
+    )
+    .get(...p) as unknown as {
+      sales: number; margin: number; mobile_sales: number; mobile_margin: number; returned: number
+    }
+  const goods_margin = Number(goods?.margin ?? 0)
+  const sales_total = Number(goods?.sales ?? 0)
+  const returned_total = Number(goods?.returned ?? 0)
   const bill_count = num(
     db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE status='final' AND date(at,'localtime') BETWEEN ? AND ?").get(...p)
   )
   // Handsets, split out of the goods figure. The bottom line still counts them:
   // a profit and loss that quietly omitted a whole department would be wrong.
   // This is a breakdown, so the owner can see which half earned the money.
-  const mobile = db
-    .prepare(
-      `SELECT COALESCE(SUM(it.line_total),0) AS sales, COALESCE(SUM(it.line_profit),0) AS margin
-         FROM invoice_items it
-         JOIN invoices i ON i.id = it.invoice_id
-        WHERE i.status='final' AND it.handset_unit_id IS NOT NULL
-          AND date(i.at,'localtime') BETWEEN ? AND ?`
-    )
-    .get(...p) as unknown as { sales: number; margin: number }
-  const mobile_margin = Number(mobile?.margin ?? 0)
-  const mobile_sales = Number(mobile?.sales ?? 0)
+  const mobile_margin = Number(goods?.mobile_margin ?? 0)
+  const mobile_sales = Number(goods?.mobile_sales ?? 0)
 
   const service_margin = num(
     db.prepare("SELECT COALESCE(SUM(margin),0) AS n FROM service_txns WHERE date(at,'localtime') BETWEEN ? AND ?").get(...p)
@@ -99,6 +105,7 @@ export function profitAndLoss(r: Range): {
   const outstanding = num(db.prepare("SELECT COALESCE(SUM(balance),0) AS n FROM receivables WHERE status='open'").get())
   return {
     goods_margin,
+    returned_total,
     mobile_margin,
     mobile_sales,
     other_margin: goods_margin - mobile_margin,
@@ -119,23 +126,37 @@ export function profitAndLoss(r: Range): {
 export type Grouping = 'day' | 'week' | 'month'
 
 /** SQLite has no week-start helper, so the group key is built explicitly. */
-function groupExpr(g: Grouping): string {
-  if (g === 'month') return "strftime('%Y-%m', i.at, 'localtime')"
-  if (g === 'week') return "strftime('%Y-W%W', i.at, 'localtime')"
-  return "date(i.at, 'localtime')"
+function groupExpr(g: Grouping, col = 'i.at'): string {
+  if (g === 'month') return `strftime('%Y-%m', ${col}, 'localtime')`
+  if (g === 'week') return `strftime('%Y-W%W', ${col}, 'localtime')`
+  return `date(${col}, 'localtime')`
+}
+
+/** Which half of the shop a report is about. */
+export type Dept = 'all' | 'mobile' | 'other'
+
+function deptFilter(d: Dept): string {
+  if (d === 'mobile') return `AND ${IS_MOBILE}`
+  if (d === 'other') return 'AND handset_unit_id IS NULL'
+  return ''
 }
 
 /** Sales over time, for the trend the owner actually asks about. */
 export function salesByPeriod(
   r: Range,
-  g: Grouping
+  g: Grouping,
+  dept: Dept = 'all'
 ): { period: string; bills: number; sales: number; profit: number }[] {
+  // Counted from the movements so a refund lands in the period it was given,
+  // and so mobile sets can be read on their own.
   return getDb()
     .prepare(
-      `SELECT ${groupExpr(g)} AS period, COUNT(*) AS bills,
-              COALESCE(SUM(i.total),0) AS sales, COALESCE(SUM(i.profit),0) AS profit
-         FROM invoices i
-        WHERE i.status='final' AND date(i.at,'localtime') BETWEEN ? AND ?
+      `SELECT ${groupExpr(g, 'at')} AS period,
+              COUNT(*) AS bills,
+              COALESCE(SUM(sales),0)  AS sales,
+              COALESCE(SUM(profit),0) AS profit
+         FROM (${MOVEMENTS})
+        WHERE date(at,'localtime') BETWEEN ? AND ? ${deptFilter(dept)}
         GROUP BY period ORDER BY period DESC LIMIT 120`
     )
     .all(r.from, r.to) as unknown as { period: string; bills: number; sales: number; profit: number }[]
@@ -145,18 +166,19 @@ export function salesByPeriod(
 export function productByPeriod(
   r: Range,
   g: Grouping,
-  productName?: string
+  productName?: string,
+  dept: Dept = 'all'
 ): { period: string; name: string; qty: number; sales: number; profit: number }[] {
-  const filter = productName?.trim() ? 'AND it.name_snapshot LIKE ?' : ''
+  const filter = productName?.trim() ? 'AND name LIKE ?' : ''
   const args: (string | number)[] = [r.from, r.to]
   if (productName?.trim()) args.push(`%${productName.trim()}%`)
   return getDb()
     .prepare(
-      `SELECT ${groupExpr(g)} AS period, it.name_snapshot AS name,
-              SUM(it.qty) AS qty, SUM(it.line_total) AS sales, SUM(it.line_profit) AS profit
-         FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id
-        WHERE i.status='final' AND date(i.at,'localtime') BETWEEN ? AND ? ${filter}
-        GROUP BY period, it.name_snapshot
+      `SELECT ${groupExpr(g, 'at')} AS period, name,
+              SUM(qty) AS qty, SUM(sales) AS sales, SUM(profit) AS profit
+         FROM (${MOVEMENTS})
+        WHERE date(at,'localtime') BETWEEN ? AND ? ${deptFilter(dept)} ${filter}
+        GROUP BY period, name
         ORDER BY period DESC, profit DESC LIMIT 300`
     )
     .all(...args) as unknown as { period: string; name: string; qty: number; sales: number; profit: number }[]
@@ -199,15 +221,69 @@ export function lossMaking(r: Range): {
   }[]
 }
 
-export function topProducts(r: Range, limit = 15): { name: string; qty: number; sales: number; profit: number }[] {
+export function topProducts(
+  r: Range,
+  limit = 15,
+  dept: Dept = 'all'
+): { name: string; qty: number; sales: number; profit: number }[] {
   return getDb()
     .prepare(
-      `SELECT it.name_snapshot AS name, SUM(it.qty) AS qty, SUM(it.line_total) AS sales, SUM(it.line_profit) AS profit
-         FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id
-        WHERE i.status='final' AND date(i.at,'localtime') BETWEEN ? AND ?
-        GROUP BY it.name_snapshot ORDER BY profit DESC LIMIT ?`
+      `SELECT name, SUM(qty) AS qty, SUM(sales) AS sales, SUM(profit) AS profit
+         FROM (${MOVEMENTS})
+        WHERE date(at,'localtime') BETWEEN ? AND ? ${deptFilter(dept)}
+        GROUP BY name ORDER BY profit DESC LIMIT ?`
     )
     .all(r.from, r.to, limit) as unknown as { name: string; qty: number; sales: number; profit: number }[]
+}
+
+/**
+ * Every handset that moved, one row per set.
+ *
+ * A phone is not a product line: it is a specific unit with an IMEI, a price
+ * actually paid for it and a price it actually went out at, so the mobile
+ * report is a list of sets rather than a total by model.
+ */
+export function mobileReport(r: Range): {
+  model: string
+  imei: string
+  condition: string
+  sold_at: string
+  cost: number
+  sold_for: number
+  profit: number
+  customer: string | null
+  status: string
+}[] {
+  return getDb()
+    .prepare(
+      `SELECT h.model                        AS model,
+              h.imei1                        AS imei,
+              h.condition                    AS condition,
+              date(i.at,'localtime')         AS sold_at,
+              it.cost_snapshot               AS cost,
+              it.line_total                  AS sold_for,
+              it.line_profit                 AS profit,
+              c.name                         AS customer,
+              h.status                       AS status
+         FROM invoice_items it
+         JOIN invoices i      ON i.id = it.invoice_id
+         JOIN handset_units h ON h.id = it.handset_unit_id
+    LEFT JOIN customers c     ON c.id = i.customer_id
+        WHERE i.status='final' AND it.handset_unit_id IS NOT NULL
+          AND date(i.at,'localtime') BETWEEN ? AND ?
+        ORDER BY i.at DESC LIMIT 300`
+    )
+    .all(r.from, r.to) as unknown as {
+      model: string
+      imei: string
+      condition: string
+      sold_at: string
+      cost: number
+      sold_for: number
+      profit: number
+      customer: string | null
+      status: string
+    }[]
 }
 
 export function byCashier(r: Range): { name: string; bills: number; sales: number; discount: number }[] {
