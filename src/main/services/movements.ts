@@ -19,6 +19,7 @@ export const MOVEMENTS = `
          it.line_profit     AS profit,
          it.product_id      AS product_id,
          it.handset_unit_id AS handset_unit_id,
+         i.id               AS invoice_id,
          0                  AS is_return
     FROM invoice_items it
     JOIN invoices i ON i.id = it.invoice_id
@@ -31,6 +32,7 @@ export const MOVEMENTS = `
          -(ri.line_total - ri.cost_snapshot * ri.qty),
          ri.product_id,
          (SELECT handset_unit_id FROM invoice_items WHERE id = ri.invoice_item_id),
+         r.invoice_id,
          1
     FROM return_items ri
     JOIN returns r ON r.id = ri.return_id

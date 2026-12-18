@@ -59,6 +59,23 @@ function runMigrations(conn: DatabaseSync): void {
       .map((r) => Number((r as { version: number }).version))
   )
 
+  // An upgrade is about to change a database that already holds the shop's
+  // records. Take a copy first, into the same folder as the daily backups, so
+  // whatever a migration does can be undone.
+  const pending = migrations.filter((m) => !applied.has(m.version))
+  if (applied.size > 0 && pending.length > 0) {
+    try {
+      const dir = join(app.getPath('userData'), 'backups')
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const target = join(dir, `dukaan-before-v${pending[0].version}-${stamp}.db`)
+      conn.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`)
+      console.log(`[db] backup before upgrade: ${target}`)
+    } catch (err) {
+      console.error('[db] backup before upgrade failed', err)
+    }
+  }
+
   for (const m of migrations) {
     if (applied.has(m.version)) continue
     // One transaction per migration: it applies fully or not at all, so a power

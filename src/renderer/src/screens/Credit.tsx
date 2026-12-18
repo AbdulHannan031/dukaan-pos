@@ -11,7 +11,7 @@ import { PaymentReceipt, type PaymentReceiptData } from '../components/PaymentRe
 import { formatMoney, parseMoney } from '../lib/money'
 import { AskDialog } from '../components/AskDialog'
 import { ManualDebtDialog } from '../components/ManualDebtDialog'
-import { canManageInventory } from '../lib/api'
+import { canManageInventory, MAX_DUE_DAY } from '../lib/api'
 
 /** The escalation ladder. Thresholds live in settings; these are the defaults. */
 function stage(days: number): { label: string; tone: 'ok' | 'warn' | 'bad' } {
@@ -305,7 +305,7 @@ export function Credit({
                           {
                             receivable_id: detail.receivable!.id,
                             months: Number(months || 1),
-                            due_day: new Date().getDate(),
+                            due_day: MAX_DUE_DAY,
                             start_date: new Date().toISOString().slice(0, 10)
                           },
                           user.id

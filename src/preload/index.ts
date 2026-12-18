@@ -133,6 +133,7 @@ const api = {
     pnl: (r: unknown) => invoke<unknown>('report:pnl', r),
     topProducts: (r: unknown) => invoke<unknown[]>('report:topProducts', r),
     byCashier: (r: unknown) => invoke<unknown[]>('report:byCashier', r),
+    summary: (r: unknown) => invoke<unknown>('report:summary', r),
     services: (r: unknown) => invoke<unknown[]>('report:services', r),
     byPeriod: (r: unknown) => invoke<unknown[]>('report:byPeriod', r),
     mobile: (r: unknown) => invoke<unknown[]>('report:mobile', r),

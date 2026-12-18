@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
 import { Check, HandCoins, TriangleAlert, X } from 'lucide-react'
-import { api, type AccountRow, type SessionUser } from '../lib/api'
+import { api, MAX_DUE_DAY, type AccountRow, type SessionUser } from '../lib/api'
 import { parseMoney } from '../lib/money'
 import { CustomerPicker } from './CustomerPicker'
 
@@ -93,7 +93,7 @@ export function ManualDebtDialog({
           already_paid: paid,
           account_id: kind === 'lent_cash' ? accountId : null,
           plan: onPlan
-            ? { months: Math.max(Number(months || 1), 1), due_day: Math.min(Math.max(Number(dueDay || 1), 1), 28), start_date: openedAt }
+            ? { months: Math.max(Number(months || 1), 1), due_day: Math.min(Math.max(Number(dueDay || MAX_DUE_DAY), 1), MAX_DUE_DAY), start_date: openedAt }
             : undefined
         },
         user.id
@@ -209,7 +209,9 @@ export function ManualDebtDialog({
             </div>
             <div className="field">
               <label htmlFor="md-day">Due on day</label>
-              <input id="md-day" className="price-input" inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} />
+              <input id="md-day" className="price-input" inputMode="numeric" value={dueDay}
+                     onChange={(e) => setDueDay(String(Math.min(MAX_DUE_DAY, Math.max(1, Number(e.target.value.replace(/\D/g, '').slice(-1)) || 1))))} />
+              <span className="hint">No later than the {MAX_DUE_DAY}th.</span>
             </div>
           </div>
         ) : null}

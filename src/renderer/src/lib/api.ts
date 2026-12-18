@@ -221,7 +221,9 @@ export const api = {
   pnl: (r: { from: string; to: string }) => unwrap(window.api.report.pnl(r)) as Promise<Pnl>,
   topProducts: (r: { from: string; to: string; dept?: Dept }) =>
     unwrap(window.api.report.topProducts(r)) as Promise<{ name: string; qty: number; sales: number; profit: number }[]>,
-  byCashier: (r: { from: string; to: string }) =>
+  deptSummary: (r: { from: string; to: string; dept: Dept }) =>
+    unwrap(window.api.report.summary(r)) as Promise<DeptSummary>,
+  byCashier: (r: { from: string; to: string; dept?: Dept }) =>
     unwrap(window.api.report.byCashier(r)) as Promise<{ name: string; bills: number; sales: number; discount: number }[]>,
   serviceReport: (r: { from: string; to: string }) =>
     unwrap(window.api.report.services(r)) as Promise<{ kind: string; count: number; principal: number; margin: number }[]>,
@@ -233,7 +235,7 @@ export const api = {
     unwrap(window.api.report.productByPeriod(r)) as Promise<
       { period: string; name: string; qty: number; sales: number; profit: number }[]
     >,
-  lossMaking: (r: { from: string; to: string }) =>
+  lossMaking: (r: { from: string; to: string; dept?: Dept }) =>
     unwrap(window.api.report.loss(r)) as Promise<
       { name: string; qty: number; sold_for: number; cost: number; loss: number; at: string; cashier: string }[]
     >,
@@ -311,8 +313,20 @@ export interface ManualDebt {
   plan?: { months: number; due_day: number; start_date: string }
 }
 
+/** Instalments fall due no later than this day of the month, for every customer. */
+export const MAX_DUE_DAY = 5
+
 /** Which half of the shop a report is about. */
 export type Dept = 'all' | 'mobile' | 'other'
+
+/** What one half of the shop sold and made, without the shop-wide costs. */
+export interface DeptSummary {
+  sales: number
+  profit: number
+  bills: number
+  qty: number
+  returned: number
+}
 
 /** One handset that went out, as the mobile report lists it. */
 export interface MobileSale {

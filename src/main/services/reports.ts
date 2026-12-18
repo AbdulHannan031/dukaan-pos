@@ -135,10 +135,42 @@ function groupExpr(g: Grouping, col = 'i.at'): string {
 /** Which half of the shop a report is about. */
 export type Dept = 'all' | 'mobile' | 'other'
 
-function deptFilter(d: Dept): string {
-  if (d === 'mobile') return `AND ${IS_MOBILE}`
-  if (d === 'other') return 'AND handset_unit_id IS NULL'
+function deptFilter(d: Dept, col = 'handset_unit_id'): string {
+  if (d === 'mobile') return `AND ${col} IS NOT NULL`
+  if (d === 'other') return `AND ${col} IS NULL`
   return ''
+}
+
+/** Bills, not lines: a bill with three items on it is still one bill. */
+const BILLS = 'COUNT(DISTINCT CASE WHEN is_return = 0 THEN invoice_id END)'
+
+/**
+ * The headline figures for one half of the shop. Expenses, salaries and
+ * service commission belong to the shop as a whole, so they are not here:
+ * this is what the department sold and what it made on those sales.
+ */
+export function deptSummary(
+  r: Range,
+  dept: Dept
+): { sales: number; profit: number; bills: number; qty: number; returned: number } {
+  const row = getDb()
+    .prepare(
+      `SELECT COALESCE(SUM(sales),0)  AS sales,
+              COALESCE(SUM(profit),0) AS profit,
+              ${BILLS}                AS bills,
+              COALESCE(SUM(qty),0)    AS qty,
+              COALESCE(SUM(CASE WHEN is_return = 1 THEN -sales ELSE 0 END),0) AS returned
+         FROM (${MOVEMENTS})
+        WHERE date(at,'localtime') BETWEEN ? AND ? ${deptFilter(dept)}`
+    )
+    .get(r.from, r.to) as unknown as { sales: number; profit: number; bills: number; qty: number; returned: number }
+  return {
+    sales: Number(row?.sales ?? 0),
+    profit: Number(row?.profit ?? 0),
+    bills: Number(row?.bills ?? 0),
+    qty: Number(row?.qty ?? 0),
+    returned: Number(row?.returned ?? 0)
+  }
 }
 
 /** Sales over time, for the trend the owner actually asks about. */
@@ -152,7 +184,7 @@ export function salesByPeriod(
   return getDb()
     .prepare(
       `SELECT ${groupExpr(g, 'at')} AS period,
-              COUNT(*) AS bills,
+              ${BILLS} AS bills,
               COALESCE(SUM(sales),0)  AS sales,
               COALESCE(SUM(profit),0) AS profit
          FROM (${MOVEMENTS})
@@ -189,7 +221,7 @@ export function productByPeriod(
  * them out so a loss is something the owner sees rather than something buried
  * in an average.
  */
-export function lossMaking(r: Range): {
+export function lossMaking(r: Range, dept: Dept = 'all'): {
   name: string
   qty: number
   sold_for: number
@@ -207,7 +239,7 @@ export function lossMaking(r: Range): {
          JOIN invoices i ON i.id = it.invoice_id
          LEFT JOIN users u ON u.id = i.user_id
         WHERE i.status='final' AND it.line_profit < 0
-          AND date(i.at,'localtime') BETWEEN ? AND ?
+          AND date(i.at,'localtime') BETWEEN ? AND ? ${deptFilter(dept, 'it.handset_unit_id')}
         ORDER BY it.line_profit LIMIT 100`
     )
     .all(r.from, r.to) as unknown as {
@@ -286,7 +318,27 @@ export function mobileReport(r: Range): {
     }[]
 }
 
-export function byCashier(r: Range): { name: string; bills: number; sales: number; discount: number }[] {
+export function byCashier(
+  r: Range,
+  dept: Dept = 'all'
+): { name: string; bills: number; sales: number; discount: number }[] {
+  // One department: add up that department's lines on each cashier's bills.
+  // A bill-level discount cannot be split between a phone and a cable, so it
+  // is left out here.
+  if (dept !== 'all') {
+    return getDb()
+      .prepare(
+        `SELECT COALESCE(u.name,'—') AS name, COUNT(DISTINCT i.id) AS bills,
+                COALESCE(SUM(it.line_total),0) AS sales, 0 AS discount
+           FROM invoice_items it
+           JOIN invoices i ON i.id = it.invoice_id
+           LEFT JOIN users u ON u.id = i.user_id
+          WHERE i.status='final' AND date(i.at,'localtime') BETWEEN ? AND ?
+                ${deptFilter(dept, 'it.handset_unit_id')}
+          GROUP BY u.name ORDER BY sales DESC`
+      )
+      .all(r.from, r.to) as unknown as { name: string; bills: number; sales: number; discount: number }[]
+  }
   return getDb()
     .prepare(
       `SELECT COALESCE(u.name,'—') AS name, COUNT(*) AS bills, COALESCE(SUM(i.total),0) AS sales,

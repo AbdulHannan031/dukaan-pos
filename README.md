@@ -9,7 +9,7 @@ by IMEI, udhaar and monthly instalments, EasyPaisa and JazzCash cash-out, staff 
 expenses. It runs fully offline on Windows and macOS. No internet, no GST, no monthly fee.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2563eb)](#download)
-[![Release](https://img.shields.io/badge/release-v0.4.0-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.4.1-16a34a)](https://github.com/AbdulHannan031/dukaan-pos/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-6366f1)](LICENSE)
 [![Offline](https://img.shields.io/badge/works-100%25%20offline-0f172a)](#why-it-runs-offline)
 
@@ -44,11 +44,11 @@ and works without an internet connection because bazaar internet cannot be relie
 
 | Platform | File | |
 |---|---|---|
-| **Windows 10 / 11** | [Dukaan-POS-Setup-0.4.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.4.0.exe) | Installer, recommended |
-| **Windows (portable)** | [Dukaan-POS-Portable-0.4.0.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.4.0.zip) | Unzip and run, no install |
-| **macOS (Apple Silicon)** | [Dukaan-POS-0.4.0-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.0-arm64.dmg) | M1, M2, M3, M4 |
-| **macOS (Intel)** | [Dukaan-POS-0.4.0-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.0-x64.dmg) | |
-| **Service Console** | [Dukaan-Service-Console-Setup-0.4.0.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.4.0.exe) | Support tool, [see below](#service-console) |
+| **Windows 10 / 11** | [Dukaan-POS-Setup-0.4.1.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Setup-0.4.1.exe) | Installer, recommended |
+| **Windows (portable)** | [Dukaan-POS-Portable-0.4.1.zip](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-Portable-0.4.1.zip) | Unzip and run, no install |
+| **macOS (Apple Silicon)** | [Dukaan-POS-0.4.1-arm64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.1-arm64.dmg) | M1, M2, M3, M4 |
+| **macOS (Intel)** | [Dukaan-POS-0.4.1-x64.dmg](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-POS-0.4.1-x64.dmg) | |
+| **Service Console** | [Dukaan-Service-Console-Setup-0.4.1.exe](https://github.com/AbdulHannan031/dukaan-pos/releases/latest/download/Dukaan-Service-Console-Setup-0.4.1.exe) | Support tool, [see below](#service-console) |
 
 All releases: **[github.com/AbdulHannan031/dukaan-pos/releases](https://github.com/AbdulHannan031/dukaan-pos/releases)**
 

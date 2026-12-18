@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
 import { formatMoney } from '../lib/money'
-import { api, type Dept, type MobileSale, type Pnl } from '../lib/api'
+import { api, type Dept, type DeptSummary, type MobileSale, type Pnl } from '../lib/api'
 
 function monthStart(): string {
   const d = new Date()
@@ -21,29 +21,44 @@ export function Reports(): JSX.Element {
     { name: string; qty: number; sold_for: number; cost: number; loss: number; at: string; cashier: string }[]
   >([])
   const [pnl, setPnl] = useState<Pnl | null>(null)
+  const [summary, setSummary] = useState<DeptSummary | null>(null)
   const [top, setTop] = useState<{ name: string; qty: number; sales: number; profit: number }[]>([])
   const [cashiers, setCashiers] = useState<{ name: string; bills: number; sales: number; discount: number }[]>([])
   const [services, setServices] = useState<{ kind: string; count: number; principal: number; margin: number }[]>([])
   const [low, setLow] = useState<{ name: string; qty: number; low_stock_at: number }[]>([])
   const [dead, setDead] = useState<{ name: string; qty: number }[]>([])
 
+  // Every figure on the page follows the department chips. `live` drops an
+  // answer that arrives after the filter has already moved on, so a slow
+  // reply for "Everything" cannot overwrite "Mobile sets only".
   useEffect(() => {
+    let live = true
+    const set = <T,>(fn: (v: T) => void) => (v: T): void => { if (live) fn(v) }
     const r = { from, to }
-    api.pnl(r).then(setPnl).catch(() => setPnl(null))
-    api.topProducts({ ...r, dept }).then(setTop).catch(() => setTop([]))
-    api.mobileReport(r).then(setMobile).catch(() => setMobile([]))
-    api.byCashier(r).then(setCashiers).catch(() => setCashiers([]))
-    api.serviceReport(r).then(setServices).catch(() => setServices([]))
-    api.lowStock().then(setLow).catch(() => setLow([]))
-    api.deadStock().then(setDead).catch(() => setDead([]))
-    api.lossMaking(r).then(setLosses).catch(() => setLosses([]))
+    const d = { from, to, dept }
+    api.pnl(r).then(set(setPnl)).catch(() => set(setPnl)(null))
+    api.deptSummary(d).then(set(setSummary)).catch(() => set(setSummary)(null))
+    api.topProducts(d).then(set(setTop)).catch(() => set(setTop)([]))
+    api.mobileReport(r).then(set(setMobile)).catch(() => set(setMobile)([]))
+    api.byCashier(d).then(set(setCashiers)).catch(() => set(setCashiers)([]))
+    api.serviceReport(r).then(set(setServices)).catch(() => set(setServices)([]))
+    api.lowStock().then(set(setLow)).catch(() => set(setLow)([]))
+    api.deadStock().then(set(setDead)).catch(() => set(setDead)([]))
+    api.lossMaking(d).then(set(setLosses)).catch(() => set(setLosses)([]))
+    return () => { live = false }
   }, [from, to, dept])
 
   useEffect(() => {
+    let live = true
     const r = { from, to, group, dept }
-    api.byPeriod(r).then(setPeriods).catch(() => setPeriods([]))
-    api.productByPeriod({ ...r, name: productName }).then(setProductRows).catch(() => setProductRows([]))
+    api.byPeriod(r).then((v) => { if (live) setPeriods(v) }).catch(() => { if (live) setPeriods([]) })
+    api.productByPeriod({ ...r, name: productName })
+      .then((v) => { if (live) setProductRows(v) })
+      .catch(() => { if (live) setProductRows([]) })
+    return () => { live = false }
   }, [from, to, group, productName, dept])
+
+  const deptName = dept === 'mobile' ? 'Mobile Sets' : 'Other Items'
 
   const preset = (days: number): void => {
     const d = new Date()
@@ -101,7 +116,37 @@ export function Reports(): JSX.Element {
         ))}
       </div>
 
-      {pnl ? (
+      {dept !== 'all' && summary ? (
+        <>
+          <div className="stat-row">
+            <div className="stat">
+              <span className="label">{deptName} Sales</span>
+              <span className="money-lg">{formatMoney(summary.sales)}</span>
+              <span className="label">{summary.bills} {summary.bills === 1 ? 'bill' : 'bills'}</span>
+            </div>
+            <div className="stat">
+              <span className="label">{deptName} Profit</span>
+              <span className="money-lg" style={{ color: summary.profit < 0 ? 'var(--red-600)' : 'var(--green-600)' }}>
+                {formatMoney(summary.profit)}
+              </span>
+              <span className="label">before expenses and salaries</span>
+            </div>
+            <div className="stat">
+              <span className="label">{dept === 'mobile' ? 'Sets Sold' : 'Items Sold'}</span>
+              <span className="money-lg">{summary.qty}</span>
+              <span className="label">
+                {summary.returned > 0 ? `${formatMoney(summary.returned)} refunded` : 'no returns'}
+              </span>
+            </div>
+          </div>
+          <span className="hint">
+            Showing {dept === 'mobile' ? 'mobile sets' : 'other items'} only. Expenses, salaries and service
+            commission belong to the whole shop — choose Everything to see the full profit and loss.
+          </span>
+        </>
+      ) : null}
+
+      {dept === 'all' && pnl ? (
         <>
           <div className="stat-row">
             <div className="stat">
@@ -167,6 +212,7 @@ export function Reports(): JSX.Element {
       {/* A phone is not a product line. Each set has its own IMEI, the price
           actually paid for it and the price it actually went out at, so the
           mobile report is a list of sets rather than a total by model. */}
+      {dept !== 'other' ? (
       <div className="card stack" style={{ gap: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-3)', paddingBottom: 'var(--s-3)' }}>
           <span className="title" style={{ flex: 1 }}>Mobile Sets Sold</span>
@@ -199,6 +245,7 @@ export function Reports(): JSX.Element {
         ))}
         {mobile.length === 0 ? <span className="label">No mobile sets sold in this period</span> : null}
       </div>
+      ) : null}
 
       <div className="card stack" style={{ gap: 0 }}>
         <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>
@@ -293,6 +340,7 @@ export function Reports(): JSX.Element {
           {cashiers.length === 0 ? <span className="label">No sales in this period</span> : null}
         </div>
 
+        {dept === 'all' ? (
         <div className="card stack" style={{ gap: 0 }}>
           <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>Services</span>
           {services.map((s) => (
@@ -306,7 +354,9 @@ export function Reports(): JSX.Element {
           ))}
           {services.length === 0 ? <span className="label">No transactions</span> : null}
         </div>
+        ) : null}
 
+        {dept !== 'mobile' ? (
         <div className="card stack" style={{ gap: 0 }}>
           <span className="title" style={{ paddingBottom: 'var(--s-3)' }}>Running Low</span>
           {low.map((l) => (
@@ -328,6 +378,7 @@ export function Reports(): JSX.Element {
             </>
           ) : null}
         </div>
+        ) : null}
       </div>
     </div>
   )

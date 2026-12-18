@@ -1,5 +1,6 @@
 import { getDb, tx } from '../db'
 import { currentDay } from './daybook'
+import { clampDueDay, dueDate, firstDueOffset } from './due-day'
 
 export interface ReceivableRow {
   id: number
@@ -155,6 +156,7 @@ export function schedule(
     if (!r) throw new Error('Udhaar nahi mila')
     if (r.mode === 'scheduled') throw new Error('Pehle se qist bani hui hai')
     if (p.months < 1) throw new Error('Kitne maheene?')
+    const dueDay = clampDueDay(p.due_day)
 
     const monthly = Math.ceil(r.balance / p.months)
     const info = db
@@ -169,7 +171,7 @@ export function schedule(
         p.months,
         monthly,
         p.start_date,
-        p.due_day,
+        dueDay,
         p.late_fee_type ?? 'none',
         p.late_fee_amount ?? 0,
         r.balance,
@@ -178,15 +180,15 @@ export function schedule(
     const planId = Number(info.lastInsertRowid)
 
     let remaining = r.balance
-    const start = new Date(p.start_date)
+    const start = new Date(`${p.start_date}T00:00:00`)
+    const skip = firstDueOffset(start, dueDay)
     for (let i = 0; i < p.months; i++) {
-      const due = new Date(start.getFullYear(), start.getMonth() + i, p.due_day)
       const amount = Math.min(monthly, remaining)
       remaining -= amount
       db.prepare('INSERT INTO repayment_dues (plan_id, seq, due_date, amount) VALUES (?, ?, ?, ?)').run(
         planId,
         i + 1,
-        due.toISOString().slice(0, 10),
+        dueDate(start.getFullYear(), start.getMonth() + i + skip, dueDay),
         amount
       )
     }
@@ -219,18 +221,21 @@ export function reschedule(
     db.prepare("DELETE FROM repayment_dues WHERE plan_id = ? AND status = 'pending'").run(p.plan_id)
     let remaining = r.balance
     const now = new Date()
+    // An older plan made before the rule comes into line when it is redone.
+    const dueDay = clampDueDay(plan.due_day)
     for (let i = 0; i < p.months; i++) {
-      const due = new Date(now.getFullYear(), now.getMonth() + i + 1, plan.due_day)
       const amount = Math.min(monthly, remaining)
       remaining -= amount
       db.prepare('INSERT INTO repayment_dues (plan_id, seq, due_date, amount) VALUES (?, ?, ?, ?)').run(
         p.plan_id,
         i + 1,
-        due.toISOString().slice(0, 10),
+        dueDate(now.getFullYear(), now.getMonth() + i + 1, dueDay),
         amount
       )
     }
-    db.prepare('UPDATE repayment_plans SET months = ?, monthly_amount = ? WHERE id = ?').run(p.months, monthly, p.plan_id)
+    db.prepare('UPDATE repayment_plans SET months = ?, monthly_amount = ?, due_day = ? WHERE id = ?').run(
+      p.months, monthly, dueDay, p.plan_id
+    )
   })
 }
 
@@ -448,7 +453,8 @@ export function openManualDebt(
 
     let planId: number | null = null
     if (input.plan) {
-      const { months, due_day, start_date } = input.plan
+      const { months, start_date } = input.plan
+      const due_day = clampDueDay(input.plan.due_day)
       if (months < 1) throw new Error('How many months?')
       const monthly = Math.ceil(total / months)
       const p = db
@@ -475,9 +481,10 @@ export function openManualDebt(
       // arrives nine months in, with those months ruled through on the slip.
       let left = total
       let settle = paid
-      const start = new Date(start_date)
+      const start = new Date(`${start_date}T00:00:00`)
+      const skip = firstDueOffset(start, due_day)
       for (let i = 0; i < months; i++) {
-        const due = new Date(start.getFullYear(), start.getMonth() + i, due_day)
+        const due = dueDate(start.getFullYear(), start.getMonth() + i + skip, due_day)
         const amount = Math.min(monthly, left)
         left -= amount
         const against = Math.min(settle, amount)
@@ -488,7 +495,7 @@ export function openManualDebt(
         ).run(
           planId,
           i + 1,
-          due.toISOString().slice(0, 10),
+          due,
           amount,
           against,
           against >= amount ? 'paid' : against > 0 ? 'partial' : 'pending'

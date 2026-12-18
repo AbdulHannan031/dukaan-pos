@@ -43,7 +43,7 @@ import {
 } from '../services/payroll'
 import {
   profitAndLoss, topProducts, byCashier, serviceBreakdown, lowStock, deadStock,
-  salesByPeriod, productByPeriod, lossMaking, backupNow, listBackups, mobileReport,
+  salesByPeriod, productByPeriod, lossMaking, deptSummary, backupNow, listBackups, mobileReport,
   type Range, type Grouping, type Dept
 } from '../services/reports'
 import {
@@ -236,7 +236,8 @@ export function registerIpc(): void {
 
   handle('report:pnl', (p: Range) => profitAndLoss(p))
   handle('report:topProducts', (p: Range & { dept?: Dept }) => topProducts(p, 15, p.dept ?? 'all'))
-  handle('report:byCashier', (p: Range) => byCashier(p))
+  handle('report:byCashier', (p: Range & { dept?: Dept }) => byCashier(p, p.dept ?? 'all'))
+  handle('report:summary', (p: Range & { dept?: Dept }) => deptSummary(p, p.dept ?? 'all'))
   handle('report:services', (p: Range) => serviceBreakdown(p))
   handle('report:byPeriod', (p: Range & { group: Grouping; dept?: Dept }) =>
     salesByPeriod(p, p.group, p.dept ?? 'all')
@@ -245,7 +246,7 @@ export function registerIpc(): void {
   handle('report:productByPeriod', (p: Range & { group: Grouping; name?: string; dept?: Dept }) =>
     productByPeriod(p, p.group, p.name, p.dept ?? 'all')
   )
-  handle('report:loss', (p: Range) => lossMaking(p))
+  handle('report:loss', (p: Range & { dept?: Dept }) => lossMaking(p, p.dept ?? 'all'))
   handle('report:lowStock', () => lowStock())
   handle('report:deadStock', () => deadStock())
   handle('backup:now', (p: { extraPath?: string }) => backupNow(p?.extraPath))

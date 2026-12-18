@@ -19,6 +19,7 @@ import printWindow from './014_print_window.sql?raw'
 import pageModePerPrinter from './015_page_mode_per_printer.sql?raw'
 import returnsOwnDate from './016_returns_keep_their_own_date.sql?raw'
 import manualDebts from './017_manual_debts.sql?raw'
+import duesByTheFifth from './018_dues_by_the_fifth.sql?raw'
 
 export interface Migration {
   version: number
@@ -44,5 +45,6 @@ export const migrations: Migration[] = [
   { version: 14, name: '014_print_window', sql: printWindow },
   { version: 15, name: '015_page_mode_per_printer', sql: pageModePerPrinter },
   { version: 16, name: '016_returns_keep_their_own_date', sql: returnsOwnDate },
-  { version: 17, name: '017_manual_debts', sql: manualDebts }
+  { version: 17, name: '017_manual_debts', sql: manualDebts },
+  { version: 18, name: '018_dues_by_the_fifth', sql: duesByTheFifth }
 ]

@@ -1,5 +1,6 @@
 import { getDb, tx } from '../db'
 import { MOVEMENTS, IS_MOBILE } from './movements'
+import { clampDueDay, dueDate } from './due-day'
 
 export interface SaleLine {
   product_id: number | null
@@ -225,6 +226,7 @@ export function recordSale(input: SaleInput, userId: number): SaleResult {
         // Whole rupees, matching what the counter quoted.
         const monthly = Math.ceil(totalDue / terms.months / 100) * 100
         const start = new Date()
+        const dueDay = clampDueDay(terms.due_day)
         const planId = Number(
           db
             .prepare(
@@ -239,8 +241,8 @@ export function recordSale(input: SaleInput, userId: number): SaleResult {
               monthly,
               // The advance is whatever was paid to an account on this bill.
               input.payments.filter((p) => !p.is_credit).reduce((s2, p) => s2 + p.amount, 0),
-              start.toISOString().slice(0, 10),
-              terms.due_day,
+              dueDate(start.getFullYear(), start.getMonth(), start.getDate()),
+              dueDay,
               totalDue,
               now
             ).lastInsertRowid
@@ -249,13 +251,12 @@ export function recordSale(input: SaleInput, userId: number): SaleResult {
         // to the balance exactly.
         let left = totalDue
         for (let i = 0; i < terms.months; i++) {
-          const due = new Date(start.getFullYear(), start.getMonth() + i + 1, terms.due_day)
           const amount = Math.min(monthly, left)
           left -= amount
           db.prepare('INSERT INTO repayment_dues (plan_id, seq, due_date, amount) VALUES (?, ?, ?, ?)').run(
             planId,
             i + 1,
-            due.toISOString().slice(0, 10),
+            dueDate(start.getFullYear(), start.getMonth() + i + 1, dueDay),
             amount
           )
         }

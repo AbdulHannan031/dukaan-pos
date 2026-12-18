@@ -7,7 +7,7 @@ import { CustomerPicker } from '../components/CustomerPicker'
 import { Receipt, type ReceiptData, type ShopInfo } from '../components/Receipt'
 import { printElement } from '../lib/print'
 import { PrintPreview } from '../components/PrintPreview'
-import { api, canSeeMoney, type AccountRow, type Customer, type SellableItem, type SessionUser } from '../lib/api'
+import { api, canSeeMoney, MAX_DUE_DAY, type AccountRow, type Customer, type SellableItem, type SessionUser } from '../lib/api'
 import { formatMoney, parseMoney } from '../lib/money'
 import { PinPrompt } from '../components/PinPrompt'
 
@@ -669,7 +669,7 @@ function PayModal({
   const [advance, setAdvance] = useState('')
   const [months, setMonths] = useState('6')
   const [interest, setInterest] = useState('')
-  const [dueDay, setDueDay] = useState(String(new Date().getDate()))
+  const [dueDay, setDueDay] = useState(String(MAX_DUE_DAY))
   const [creditNote, setCreditNote] = useState('')
   const [splitting, setSplitting] = useState(false)
   const [split, setSplit] = useState<Record<number, number>>({})
@@ -902,8 +902,8 @@ function PayModal({
             <div className="field">
               <label htmlFor="dd">Due on day</label>
               <input id="dd" className="money" style={{ width: 110 }} value={dueDay} inputMode="numeric"
-                     onChange={(e) => setDueDay(String(Math.min(28, Math.max(1, Number(e.target.value.replace(/\D/g, '')) || 1))))} />
-              <span className="hint">Capped at 28 so every month has that date.</span>
+                     onChange={(e) => setDueDay(String(Math.min(MAX_DUE_DAY, Math.max(1, Number(e.target.value.replace(/\D/g, '').slice(-1)) || 1))))} />
+              <span className="hint">Every instalment is due by the {MAX_DUE_DAY}th of the month at the latest.</span>
             </div>
 
             <table className="dt">
@@ -977,7 +977,7 @@ function PayModal({
               onConfirm(
                 payments(),
                 given > 0 ? { tendered: given, change } : undefined,
-                onPlan ? { months: planMonths, markup: interestAmount, due_day: Number(dueDay || 1) } : undefined,
+                onPlan ? { months: planMonths, markup: interestAmount, due_day: Math.min(Number(dueDay || MAX_DUE_DAY), MAX_DUE_DAY) } : undefined,
                 creditAmount > 0 ? creditNote : undefined
               )
             }
